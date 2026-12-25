@@ -94,9 +94,10 @@ PENDING = {
     ('9.3', 1): '#303',
     ('9.3', 2): '#303',
 }
-# (правило, entry изделия): основание.
+# (правило, entry изделия или обозначение основы в карточке): основание.
 EXCEPTIONS = {
     ('6.2', 2877): '#252, снижение остановлено на 4',
+    ('1.5', 'Щ6'): '#309, с 6 слитками набор совпал бы с основой Щ5',
     ('1.4', 180031): '#82, решение владельца',
     ('1.4', 180088): '#107, мировой босс',
     ('1.4', 180296): '#168, мировой босс',
@@ -621,7 +622,7 @@ def card_sketches(d, rep, ids):
                     rep.add('1.1', 2, 0, f"{where}: навык {c['Навык']} вместо {skill}")
                 m = re.search(r'\((\d+)\) ×(\d+)', c.get('Металл') or c.get('Кайма', ''))
                 if not m or not ingots_ok(slot, int(m[1]), int(m[2])):
-                    rep.add('1.5', 2, 0, f"{where}: {c.get('Металл') or c.get('Кайма')}")
+                    rep.add('1.5', 2, c['Основа'], f"{where}: {c.get('Металл') or c.get('Кайма')}")
     ids_found = {int(m[1]) for *_, line in rows if (m := re.search(r'\((\d+)\)', line))}
     items = d.items(' UNION '.join(f'SELECT {e} e' for e in ids_found)) if ids_found else {}
     out = []
