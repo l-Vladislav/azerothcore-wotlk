@@ -47,6 +47,8 @@ METAL = 1
 INGOTS = {2840: (6, 8), 2841: (8, 10), 3575: (8,), 3859: (8,), 3860: (8,), 12359: (10,)}
 CLASSIC = (60, 92, 23800)
 RAID_FLUX = 18567
+# Стихийный плавень: статы камней.
+FLUX = {185003: (5, 6), 185004: (4,), 185005: (7,), 185006: (3,)}
 RAID_MAPS = (249, 309, 409, 469, 509, 531, 533)
 STATS = {'ловкость': 3, 'сила': 4, 'интеллект': 5, 'дух': 6, 'выносливость': 7}
 RES = ('holy_res', 'fire_res', 'nature_res', 'frost_res', 'shadow_res', 'arcane_res')
@@ -72,6 +74,7 @@ TITLES = {
     '6.3': 'синий на ковочной основе без катализатора',
     '6.4': 'катализатор вне окна основы',
     '6.5': 'рейдовый эскиз без «Плавня стихий»',
+    '6.6': 'синий только с эффектом без стихийного плавня',
     '7.1': 'повтор набора',
     '7.2': 'предмет с катализатором не сильнее двойника',
     '8.1': 'не три эскиза на оригинал',
@@ -91,6 +94,7 @@ PENDING = {
     ('4.2', 1): '#309, оружие не меняется',
     ('5.7', 1): '#309, оружие не меняется',
     ('6.3', 1): '#309, оружие не меняется',
+    ('6.6', 1): '#309, оружие не меняется',
     ('9.3', 1): '#303',
     ('9.3', 2): '#303',
 }
@@ -286,6 +290,9 @@ def check_sketches(d, rep, sketches, forge=None):
             bad('6.4', d.cat[s.cat][0])
         if s.raid and s.cat != RAID_FLUX:
             bad('6.5', d.cat[s.cat][0] if s.cat else 'катализатора нет')
+        if s.quality == 3 and s.effect and not s.stats and b > 50 and not s.raid:
+            if not set(FLUX.get(s.cat, ())) & set(total):
+                bad('6.6', d.cat[s.cat][0] if s.cat else 'катализатора нет')
 
         pattern = tuple(sorted(s.gems))
         seen[s.base, pattern, s.cat].append(s)
@@ -744,6 +751,12 @@ def selftest(d):
     sketch('6.3', base._replace(quality=3))
     sketch('6.4', base._replace(cat=3470))
     sketch('6.5', base._replace(raid=True, cat=3486))
+    flux = base._replace(quality=3, effect=True, stats=collections.Counter(), ilvl=51, item_ilvl=51, gems=[7910])
+    sketch('6.6', flux._replace(cat=7966))
+    sketch('6.6', flux._replace(cat=185005))
+    r = Report()
+    check_sketches(d, r, [flux._replace(cat=185004)])
+    result['6.6, исправный эскиз'] = not any(r.rows.values())
     sketch('7.1', base, base)
     sketch('7.2', base, base._replace(cat=3486))
     sketch('8.1', base._replace(orig=(1, 'оригинал')))
@@ -804,7 +817,7 @@ def selftest(d):
     result.update({rule: False for rule in TITLES if rule != '0' and rule not in result})
     bad = [rule for rule, ok in result.items() if not ok]
     print(
-        f"Самопроверка: правил {len(result) - 1}, " + (f"не сработали: {', '.join(bad)}" if bad else 'все срабатывают')
+        f"Самопроверка: правил {len(TITLES) - 1}, " + (f"не сработали: {', '.join(bad)}" if bad else 'все срабатывают')
     )
     return not bad
 
