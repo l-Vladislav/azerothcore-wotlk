@@ -1,0 +1,860 @@
+"""Проверка рецептов и эскизов верстака по .claude/advanced-professions/RULES.md.
+
+Только чтение. Запуск в контейнере панели:
+  docker exec -i ac-admin-panel python - [--cards 285-295 305] [--rule 6.1] [--all] [--selftest] < scripts/ap_rules_check.py
+
+Без --cards проверяется PTR, с --cards - таблицы карточек доски. --selftest портит
+данные в памяти и проверяет, что каждое правило срабатывает.
+Код выхода 1, если есть нарушения, кроме исключений и ожидающих применения.
+"""
+
+import argparse
+import collections
+import math
+import os
+import re
+import sys
+
+import pymysql
+
+SKILL = [(8, 0), (14, 25), (20, 50), (25, 75), (35, 100), (43, 125), (50, 150), (999, 175)]
+GEM_WINDOW = {1: (1, 20), 2: (21, 35), 4: (36, 50), 6: (51, 90)}
+MULT = {
+    'Меч': 1,
+    'Кинжал': 1,
+    'Топор': 1,
+    'Булава': 1,
+    'Кастеты': 1,
+    'Двуручный меч': 2,
+    'Двуручный топор': 2,
+    'Двуручный молот': 2,
+    'Древковое': 2,
+    'Щит': 1.5,
+    'Наручи': 1.5,
+    'Наплечники': 2,
+    'Пояс': 2,
+    'Сапоги': 2,
+    'Перчатки': 2,
+    'Нагрудник': 2.5,
+    'Поножи': 2.5,
+    'Шлем': 3,
+}
+TOOLS = 'Инструменты'
+ARMOR = ('Щит', 'Наручи', 'Наплечники', 'Пояс', 'Сапоги', 'Перчатки', 'Нагрудник', 'Поножи', 'Шлем')
+TWO_HANDED = ('Двуручный меч', 'Двуручный топор', 'Двуручный молот')
+METAL = 1
+# Слитков на одноручную основу: медь, бронза, железо, сталь, мифрил, торий.
+INGOTS = {2840: (6, 8), 2841: (8, 10), 3575: (8,), 3859: (8,), 3860: (8,), 12359: (10,)}
+CLASSIC = (60, 92, 23800)
+RAID_FLUX = 18567
+RAID_MAPS = (249, 309, 409, 469, 509, 531, 533)
+STATS = {'ловкость': 3, 'сила': 4, 'интеллект': 5, 'дух': 6, 'выносливость': 7}
+RES = ('holy_res', 'fire_res', 'nature_res', 'frost_res', 'shadow_res', 'arcane_res')
+TITLES = {
+    '1.1': 'навык основы',
+    '1.2': 'качество основы',
+    '1.3': 'основа добычи не для синего или эпического',
+    '1.4': 'основа добычи вне подземелья и рейда',
+    '1.5': 'число слитков основы',
+    '2.1': 'окно материала',
+    '2.2': 'камень вне окна основы',
+    '3.1': 'множитель типа',
+    '4.2': 'предмет только с эффектом из одинаковых камней',
+    '5.1': 'именной - товар торговца или награда',
+    '5.2': 'ilvl предмета ниже основы',
+    '5.3': 'число вставок',
+    '5.4': 'стат ниже суммы вставок',
+    '5.5': 'стат изменён больше чем на 4',
+    '5.6': 'предмет не из классики',
+    '5.7': 'предмет не на старшей основе',
+    '6.1': 'катализатор ниже лестницы',
+    '6.2': 'превышение больше 4 × множитель до ilvl 50',
+    '6.3': 'синий на ковочной основе без катализатора',
+    '6.4': 'катализатор вне окна основы',
+    '6.5': 'рейдовый эскиз без «Плавня стихий»',
+    '7.1': 'повтор набора',
+    '7.2': 'предмет с катализатором не сильнее двойника',
+    '8.1': 'не три эскиза на оригинал',
+    '8.2': 'предмет с эскизом остался в добыче',
+    '8.3': 'книги оригинала с разным шансом или не все',
+    '9.1': 'нет книги',
+    '9.2': 'качество книги',
+    '9.3': 'цена книги',
+    '0': 'строка карточки не разобрана',
+}
+# Правило принято: данные на PTR приводит к нему карточка либо владелец оставил их как есть.
+PENDING = {
+    ('2.1', 2): '#305',
+    ('2.2', 2): '#305',
+    ('3.1', 2): '#297',
+    ('8.1', 2): '#305',
+    ('4.2', 1): '#309, оружие не меняется',
+    ('5.7', 1): '#309, оружие не меняется',
+    ('6.3', 1): '#309, оружие не меняется',
+    ('9.3', 1): '#303',
+    ('9.3', 2): '#303',
+}
+# (правило, entry изделия): основание.
+EXCEPTIONS = {
+    ('6.2', 2877): '#252, снижение остановлено на 4',
+    ('1.4', 180031): '#82, решение владельца',
+    ('1.4', 180088): '#107, мировой босс',
+    ('1.4', 180296): '#168, мировой босс',
+    ('1.4', 180297): '#168, мировой босс',
+    ('5.6', 24222): '#267, эскиз заведён до решения об охвате',
+    ('5.6', 30071): '#267, эскиз заведён до решения об охвате',
+    ('5.6', 30072): '#267, эскиз заведён до решения об охвате',
+    ('5.6', 30073): '#267, эскиз заведён до решения об охвате',
+    ('5.6', 33791): '#267, эскиз заведён до решения об охвате',
+    ('5.3', 12779): '#180, зелёный предмет с тремя вставками',
+}
+
+Sketch = collections.namedtuple(
+    'Sketch', 'ref entry name orig base ilvl type prof drop raid quality item_ilvl gems cat stats edits effect'
+)
+
+
+def norm(s):
+    return (s or '').replace('ё', 'е').replace('Ё', 'Е').strip().lower()
+
+
+def tier(name):
+    n = norm(name)
+    return 3 if 'плавень' in n else 2 if 'молот' in n else 1
+
+
+class Data:
+    def __init__(self):
+        env = os.environ
+        self.con = pymysql.connect(
+            host=env['ADMIN_DB_HOST'],
+            port=int(env.get('ADMIN_DB_PORT') or 3306),
+            user=env['ADMIN_DB_USER'],
+            password=env['ADMIN_DB_PASS'],
+            database='acore_world_ptr',
+            charset='utf8mb4',
+            cursorclass=pymysql.cursors.DictCursor,
+        )
+        self.mats = self.q('SELECT * FROM ap_material')
+        self.types = {r['id']: r for r in self.q('SELECT * FROM ap_item_type')}
+        names = {
+            r['ID']: r['Name']
+            for r in self.q(
+                "SELECT l.ID, l.Name FROM item_template_locale l JOIN (SELECT DISTINCT entry FROM ap_material) m "
+                "ON m.entry = l.ID WHERE l.locale = 'ruRU'"
+            )
+        }
+        self.gem, self.cat = {}, {}
+        self.by_name = {}
+        for m in self.mats:
+            name = m['name_ru'] or names.get(m['entry'], '')
+            if m['role'] == 'insert':
+                self.gem[m['entry']] = (m['stat_type'], m['stat_value'])
+            elif m['role'] == 'catalyst':
+                if m['entry'] not in self.cat or m['name_ru']:
+                    self.cat[m['entry']] = (name, m['ilvl_min'], m['ilvl_max'])
+            else:
+                continue
+            for n in (m['name_ru'], names.get(m['entry'])):
+                if n:
+                    self.by_name[norm(n)] = m['entry']
+
+    def q(self, sql, args=None):
+        with self.con.cursor() as cur:
+            cur.execute(sql, args)
+            return cur.fetchall()
+
+    def items(self, source):
+        """Строки item_template по подзапросу с колонкой e."""
+        rows = {
+            r['entry']: r
+            for r in self.q(
+                f'SELECT i.* FROM item_template i JOIN (SELECT DISTINCT e FROM ({source}) y) x ON x.e = i.entry'
+            )
+        }
+        for r in self.q(
+            f"SELECT l.ID, l.Name FROM item_template_locale l JOIN (SELECT DISTINCT e FROM ({source}) y) x "
+            "ON x.e = l.ID WHERE l.locale = 'ruRU'"
+        ):
+            if r['ID'] in rows:
+                rows[r['ID']]['ru'] = r['Name']
+        return rows
+
+
+def ingots_ok(slot, metal, count):
+    grid = INGOTS.get(metal)
+    if grid is None:
+        return False
+    if slot in TWO_HANDED:
+        return count in {round(n * 1.3) for n in grid}
+    if slot in MULT and slot in ARMOR:
+        return count in {math.ceil(n * MULT[slot] / 2) for n in grid}
+    return count in grid
+
+
+def primary(o):
+    s = collections.Counter()
+    for i in range(1, 11):
+        if 3 <= o[f'stat_type{i}'] <= 7:
+            s[o[f'stat_type{i}']] += o[f'stat_value{i}']
+    return +s
+
+
+def has_effect(o):
+    return (
+        any(o[f'spellid_{i}'] > 0 for i in range(1, 6))
+        or any(o[r] for r in RES)
+        or any(o[f'stat_value{i}'] and o[f'stat_type{i}'] not in (0, 3, 4, 5, 6, 7) for i in range(1, 11))
+        or o['class'] == 2
+        and o['armor'] > 0
+        or not primary(o)
+    )
+
+
+class Report:
+    def __init__(self):
+        self.rows = collections.defaultdict(list)
+        self.manual = collections.defaultdict(list)
+
+    def add(self, rule, prof, entry, text):
+        self.rows[rule].append((prof, entry, text))
+
+
+def check_sketches(d, rep, sketches, forge=None):
+    forge = forge or {}
+    seen = collections.defaultdict(list)
+    twins = collections.defaultdict(list)
+    per_orig = collections.defaultdict(list)
+    for s in sketches:
+        mult, b = MULT[s.type], min(s.ilvl, 90)
+        where = f'{s.ref} «{s.name}» ({s.entry}), {s.type}, основа ilvl {s.ilvl}'
+
+        def bad(rule, text):
+            rep.add(rule, s.prof, s.entry, f'{where}: {text}')
+
+        total = collections.Counter()
+        for g in s.gems:
+            stat, value = d.gem[g]
+            total[stat] += math.floor(value * mult + 1e-6)
+        wrong = sorted(
+            {d.gem[g][1] for g in s.gems if not GEM_WINDOW[d.gem[g][1]][0] <= b <= GEM_WINDOW[d.gem[g][1]][1]}
+        )
+        if wrong:
+            bad('2.2', 'камни ' + ', '.join(f'+{v}' for v in wrong))
+        if s.item_ilvl < b:
+            bad('5.2', f'ilvl предмета {s.item_ilvl}')
+        senior = max((x for x in forge.get(s.type, ()) if x <= s.item_ilvl), default=s.ilvl)
+        if not s.drop and senior > s.ilvl:
+            bad('5.7', f'ilvl предмета {s.item_ilvl}, есть основа ilvl {senior}')
+        if s.effect and not s.stats and len(s.gems) > 1 and len(set(s.gems)) == 1:
+            bad('4.2', f'{len(s.gems)} одинаковых')
+        limit = 3 if s.drop or s.quality >= 3 else 2
+        if not 1 <= len(s.gems) <= limit or s.quality >= 4 and (len(s.gems) < 3 or not s.cat):
+            bad('5.3', f'вставок {len(s.gems)}, качество {s.quality}, катализатор {"есть" if s.cat else "нет"}')
+        for text in s.edits:
+            bad('5.5', text)
+
+        over = {k: s.stats[k] - total[k] for k in set(s.stats) | set(total)}
+        excess = sum(v for v in over.values() if v > 0)
+        have = tier(d.cat[s.cat][0]) if s.cat else 0
+        if not s.effect:
+            if min(over.values(), default=0) < 0:
+                bad('5.4', f'статы {dict(s.stats)}, вставки {dict(total)}')
+            need = (
+                0
+                if all(v <= mult for v in over.values())
+                else 1 if excess <= 2 * mult else 2 if excess <= 4 * mult else 3
+            )
+            if need == 3 and b <= 50:
+                bad('6.2', f'превышение {excess}, предел {4 * mult:g}')
+                need = 2
+            if s.drop and need == 1:
+                need = 0
+            if have < need:
+                bad('6.1', f'превышение {excess}, ступень {have} вместо {need}')
+        if s.quality >= 3 and not s.drop and not s.cat:
+            bad('6.3', 'катализатора нет')
+        if s.cat and not (d.cat[s.cat][1] or 0) <= b <= (d.cat[s.cat][2] or 999):
+            bad('6.4', d.cat[s.cat][0])
+        if s.raid and s.cat != RAID_FLUX:
+            bad('6.5', d.cat[s.cat][0] if s.cat else 'катализатора нет')
+
+        pattern = tuple(sorted(s.gems))
+        seen[s.base, pattern, s.cat].append(s)
+        twins[s.base, pattern].append((have, s))
+        if s.orig:
+            per_orig[s.orig].append(s)
+
+    for group in seen.values():
+        if len(group) > 1:
+            rep.add('7.1', group[0].prof, group[0].entry, ' = '.join(f'{s.ref} «{s.name}» ({s.entry})' for s in group))
+    for group in twins.values():
+        plain = [(t, s) for t, s in group if not s.effect]
+        for t1, a in plain:
+            for t2, c in plain:
+                if t1 < t2 and sum(c.stats.values()) <= sum(a.stats.values()):
+                    rep.add(
+                        '7.2',
+                        c.prof,
+                        c.entry,
+                        f'{c.ref} «{c.name}» ({c.entry}) {sum(c.stats.values())} не сильнее '
+                        f'{a.ref} «{a.name}» ({a.entry}) {sum(a.stats.values())}',
+                    )
+    for (orig, name), group in per_orig.items():
+        suffixes = {s.name for s in group}
+        if len(group) != 3 or len(suffixes) != 3:
+            rep.add(
+                '8.1', group[0].prof, orig, f'«{name}» ({orig}): эскизов {len(group)}, разных суффиксов {len(suffixes)}'
+            )
+
+
+def ptr_sketches(d, rep):
+    recipes = {r['id']: r for r in d.q('SELECT * FROM ap_recipe WHERE enabled = 1')}
+    synergies = d.q('SELECT * FROM ap_synergy WHERE enabled = 1')
+    results = collections.defaultdict(list)
+    for r in d.q('SELECT recipe_id, result_entry FROM ap_recipe_result'):
+        results[r['recipe_id']].append(r['result_entry'])
+    items = d.items(
+        'SELECT result_entry e FROM ap_synergy UNION SELECT result_entry FROM ap_recipe_result '
+        'UNION SELECT teach_item FROM ap_synergy UNION SELECT teach_item FROM ap_recipe'
+    )
+    game = {
+        r['entry']: r
+        for r in d.q(
+            'SELECT o.* FROM acore_world.item_template o JOIN (SELECT DISTINCT result_entry FROM ap_synergy) s '
+            'ON s.result_entry = o.entry'
+        )
+    }
+    originals = collections.defaultdict(list)
+    for r in d.q(
+        "SELECT o.entry, o.name, o.class, o.subclass, o.InventoryType, o.ItemLevel, l.Name ru FROM item_template o "
+        "LEFT JOIN item_template_locale l ON l.ID = o.entry AND l.locale = 'ruRU' "
+        'WHERE o.entry < 100000 AND o.class IN (2, 4) AND (o.RandomProperty > 0 OR o.RandomSuffix > 0)'
+    ):
+        originals[r['name'], r['class'], r['subclass'], r['ItemLevel']].append((r['entry'], r['ru'] or r['name']))
+    raid = {
+        r['e']
+        for r in d.q(
+            'SELECT DISTINCT l.Item e FROM creature c JOIN creature_template t ON t.entry = c.id '
+            'JOIN creature_loot_template l ON l.Entry = t.lootid '
+            f"WHERE l.Reference = 0 AND c.map IN ({','.join(map(str, RAID_MAPS))})"
+        )
+    }
+
+    # Разделы 1-3.
+    for m in d.mats:
+        if m['role'] == 'insert' and (m['ilvl_min'], m['ilvl_max']) != GEM_WINDOW[m['stat_value']]:
+            rep.add(
+                '2.1',
+                m['profession_id'],
+                m['entry'],
+                f"профессия {m['profession_id']}, материал {m['entry']} "
+                f"+{m['stat_value']}: {m['ilvl_min']}-{m['ilvl_max']}",
+            )
+    for t in d.types.values():
+        if t['name_ru'] != TOOLS and float(t['insert_mult']) != MULT.get(t['name_ru']):
+            rep.add('3.1', t['profession_id'], t['id'], f"{t['name_ru']}: {t['insert_mult']}")
+
+    metal = collections.defaultdict(list)
+    for r in d.q(
+        'SELECT x.recipe_id, x.part_idx, x.item_entry, x.count FROM ap_recipe_item x '
+        'JOIN ap_recipe r ON r.id = x.recipe_id '
+        'JOIN ap_type_part p ON p.type_id = r.type_id AND p.idx = x.part_idx '
+        f'WHERE p.part_kind_id = {METAL} ORDER BY x.recipe_id, x.part_idx'
+    ):
+        metal[r['recipe_id']].append((r['item_entry'], r['count']))
+    ilvl, forge = {}, collections.defaultdict(set)
+    for r in recipes.values():
+        t = d.types[r['type_id']]
+        res = [items[e] for e in results[r['id']] if e in items]
+        if not res:
+            continue
+        b = ilvl[r['id']] = min(o['ItemLevel'] for o in res)
+        where = f"основа {r['id']} «{r['name_ru']}», ilvl {b}"
+        if r['acquire'] != 'forge':
+            continue
+        if t['name_ru'] != TOOLS:
+            forge[t['name_ru']].add(b)
+            parts = metal[r['id']]
+            main = parts[0][0] if parts else 0
+            count = parts[0][1] if parts and t['name_ru'] in ARMOR else sum(n for e, n in parts if e == main)
+            if not ingots_ok(t['name_ru'], main, count):
+                rep.add('1.5', t['profession_id'], r['id'], f'{where}: металл {main} ×{count}')
+            skill = next(v for top, v in SKILL if b <= top)
+            if r['req_skill'] != skill:
+                rep.add('1.1', t['profession_id'], r['id'], f"{where}: навык {r['req_skill']} вместо {skill}")
+            quality = (1, 3 if b >= 36 else 2)
+            if (r['quality_min'], r['quality_max']) != quality:
+                rep.add('1.2', t['profession_id'], r['id'], f"{where}: {r['quality_min']}-{r['quality_max']}")
+        cheapest = min(res, key=lambda o: o['Quality'])
+        check_book(rep, items, t['profession_id'], r['teach_item'], cheapest, where)
+
+    out, books = [], collections.defaultdict(set)
+    for s in synergies:
+        r = recipes.get(s['recipe_id'])
+        if not r or r['id'] not in ilvl:
+            continue
+        t, o = d.types[r['type_id']], items[s['result_entry']]
+        drop = r['acquire'] == 'drop'
+        name = o.get('ru') or o['name']
+        where = f"эскиз {s['id']} «{name}» ({o['entry']})"
+        if drop and o['Quality'] < 3:
+            rep.add('1.3', t['profession_id'], o['entry'], where)
+        check_book(rep, items, t['profession_id'], s['teach_item'], o, where)
+        if o['entry'] < 100000 and (
+            o['RequiredLevel'] > CLASSIC[0] or o['ItemLevel'] > CLASSIC[1] or o['entry'] >= CLASSIC[2]
+        ):
+            rep.add(
+                '5.6', t['profession_id'], o['entry'], f"{where}: уровень {o['RequiredLevel']}, ilvl {o['ItemLevel']}"
+            )
+        orig = None
+        if o['entry'] >= 100000 and ' of ' in o['name']:
+            for m in re.finditer(' of ', o['name']):
+                found = originals.get((o['name'][: m.start()], o['class'], o['subclass'], o['ItemLevel']))
+                if found:
+                    orig = found[0]
+            if orig:
+                books[orig].add(s['teach_item'])
+        edits = []
+        if o['entry'] in game:
+            old, new = primary(game[o['entry']]), primary(o)
+            edits = [f'стат {k}: {old[k]} → {new[k]}' for k in set(old) | set(new) if abs(old[k] - new[k]) > 4]
+        out.append(
+            Sketch(
+                f"эскиз {s['id']}",
+                o['entry'],
+                name,
+                orig if t['profession_id'] != 1 else None,
+                r['id'],
+                ilvl[r['id']],
+                t['name_ru'],
+                t['profession_id'],
+                drop,
+                drop and any(e in raid for e in results[r['id']]),
+                o['Quality'],
+                o['ItemLevel'],
+                [int(x) for x in s['pattern'].split(',') if int(x)],
+                s['catalyst_entry'],
+                primary(o),
+                edits,
+                has_effect(o),
+            )
+        )
+
+    named = {s.entry: s for s in out if s.entry < 100000}
+    source = {s.orig[0]: s for s in out if s.orig}
+    for table in ('creature', 'reference', 'gameobject', 'item', 'pickpocketing', 'fishing'):
+        for r in d.q(
+            f'SELECT DISTINCT l.Item e FROM {table}_loot_template l '
+            'JOIN item_template i ON i.entry = l.Item WHERE l.Reference = 0 AND i.class IN (2, 4)'
+        ):
+            s = named.get(r['e']) or source.get(r['e'])
+            if s:
+                rep.add('8.2', s.prof, r['e'], f"{table}: предмет {r['e']}, {s.ref} «{s.name}»")
+    sold = {r['item']: 'торговец' for r in d.q('SELECT DISTINCT item FROM npc_vendor')}
+    reward = [f'RewardItem{i}' for i in range(1, 5)] + [f'RewardChoiceItemID{i}' for i in range(1, 7)]
+    for r in d.q(f"SELECT {','.join(reward)} FROM quest_template"):
+        sold.update({e: 'награда за задание' for e in r.values() if e})
+    for e, s in named.items():
+        if e in sold:
+            rep.add('5.1', s.prof, e, f'{s.ref} «{s.name}» ({e}): {sold[e]}')
+    check_chances(d, rep, books)
+    check_sources(d, rep, recipes, results)
+    return out, forge
+
+
+def check_chances(d, rep, books):
+    """8.3: книги одного оригинала стоят в добыче вместе и с равным шансом.
+
+    Строка добычи держит книгу либо таблицу ссылок книги с номером «книга × 10».
+    """
+    owner = {b: o for o, group in books.items() for b in group if b}
+    for table in ('creature', 'reference', 'gameobject', 'item', 'pickpocketing', 'fishing'):
+        rows = collections.defaultdict(list)
+        for r in d.q(
+            f'SELECT Entry, Item, Reference, Chance FROM {table}_loot_template '
+            'WHERE Item BETWEEN 190000 AND 199999 OR Reference BETWEEN 1900000 AND 1999999'
+        ):
+            book = r['Reference'] // 10 if r['Reference'] else r['Item']
+            if book in owner and not (table == 'reference' and 1900000 <= r['Entry'] <= 1999999):
+                rows[r['Entry'], owner[book]].append((book, float(r['Chance'])))
+        for (entry, orig), group in rows.items():
+            times = collections.Counter(b for b, _ in group)
+            chances = [c for _, c in group]
+            if (
+                set(times) != books[orig]
+                or len(set(times.values())) > 1
+                or max(chances) - min(chances) > max(chances) * 0.02
+            ):
+                rep.add(
+                    '8.3',
+                    0,
+                    orig[0],
+                    f'{table} {entry}: «{orig[1]}» ({orig[0]}), книг {len(times)} из {len(books[orig])}, '
+                    f'шанс {min(chances):g}-{max(chances):g}',
+                )
+
+
+def check_sources(d, rep, recipes, results):
+    """1.4: сломанная основа падает на карте подземелья или рейда."""
+    broken = {e: r for r in recipes.values() if r['acquire'] == 'drop' for e in results[r['id']]}
+    if not broken:
+        return
+    ids = ','.join(map(str, broken))
+    dungeons = {r['map'] for r in d.q('SELECT map FROM instance_template')}
+    refs = collections.defaultdict(set)
+    for r in d.q(f'SELECT Entry, Item FROM reference_loot_template WHERE Reference = 0 AND Item IN ({ids})'):
+        refs[r['Entry']].add(r['Item'])
+    for _ in range(3):
+        if refs:
+            for r in d.q(
+                f"SELECT Entry, Reference FROM reference_loot_template WHERE Reference IN ({','.join(map(str, refs))})"
+            ):
+                refs[r['Entry']] |= refs[r['Reference']]
+    maps, dropped = collections.defaultdict(set), set()
+    for table, spawns in (
+        ('creature', 'SELECT DISTINCT t.lootid loot, c.map FROM creature c JOIN creature_template t ON t.entry = c.id'),
+        (
+            'gameobject',
+            'SELECT DISTINCT t.Data1 loot, g.map FROM gameobject g '
+            'JOIN gameobject_template t ON t.entry = g.id WHERE t.type = 3',
+        ),
+    ):
+        where = collections.defaultdict(set)
+        for r in d.q(spawns):
+            where[r['loot']].add(r['map'])
+        for r in d.q(
+            f'SELECT Entry, Item, Reference FROM {table}_loot_template '
+            f"WHERE Item IN ({ids}) OR Reference IN ({','.join(map(str, refs)) or 0})"
+        ):
+            for e in refs[r['Reference']] if r['Reference'] else {r['Item']}:
+                dropped.add(e)
+                maps[e] |= where[r['Entry']]
+    for e, r in broken.items():
+        prof = d.types[r['type_id']]['profession_id']
+        if maps[e] and not maps[e] & dungeons:
+            rep.add('1.4', prof, e, f"«{r['name_ru']}» ({e}): карты {sorted(maps[e])}")
+        elif not maps[e]:
+            rep.manual['1.4'].append(
+                f"«{r['name_ru']}» ({e}): " + ('источник призывается' if e in dropped else 'источника нет')
+            )
+
+
+def check_book(rep, items, prof, book, product, where):
+    b = items.get(book)
+    if not b:
+        rep.add('9.1', prof, product['entry'], where)
+        return
+    if b['Quality'] != product['Quality']:
+        rep.add('9.2', prof, product['entry'], f"{where}: книга {b['Quality']}, изделие {product['Quality']}")
+    price = max(1, product['SellPrice'] // 4)
+    if b['SellPrice'] != price:
+        rep.add('9.3', prof, product['entry'], f"{where}: {b['SellPrice']} вместо {price}")
+
+
+SLOT_CARD = {
+    285: 'Шлем',
+    286: 'Наплечники',
+    287: 'Нагрудник',
+    288: 'Пояс',
+    289: 'Поножи',
+    290: 'Сапоги',
+    291: 'Наручи',
+    292: 'Перчатки',
+    298: 'Щит',
+    299: 'Щит',
+    300: 'Щит',
+    301: 'Щит',
+}
+PREFIX = {
+    'Шл': 'Шлем',
+    'Нп': 'Наплечники',
+    'Нг': 'Нагрудник',
+    'Пс': 'Пояс',
+    'Пн': 'Поножи',
+    'Сп': 'Сапоги',
+    'Нр': 'Наручи',
+    'Пр': 'Перчатки',
+}
+RAID_CARDS = (294, 301)
+STAT_RE = r'(ловкость|сила|интеллект|дух|выносливость)'
+
+
+def card_sketches(d, rep, ids):
+    sys.path.insert(0, '/app')
+    from app import board
+
+    bases = {
+        norm(r['name_ru']): r
+        for r in d.q("SELECT r.id, r.name_ru, r.type_id FROM ap_recipe r WHERE r.acquire = 'forge' AND r.enabled = 1")
+    }
+    forge = collections.defaultdict(set)
+    for r in d.q(
+        "SELECT r.type_id, MIN(i.ItemLevel) l FROM ap_recipe r JOIN ap_recipe_result x ON x.recipe_id = r.id "
+        "JOIN item_template i ON i.entry = x.result_entry WHERE r.acquire = 'forge' AND r.enabled = 1 "
+        'GROUP BY r.id, r.type_id'
+    ):
+        forge[d.types[r['type_id']]['name_ru']].add(r['l'])
+    rows = []
+    for n in ids:
+        base = hdr = None
+        for line in board.get_card(n)['body'].split('\n'):
+            m = re.match(r'### (\S+) \(ilvl (\d+)\)', line)
+            if m:
+                base = (m[1], int(m[2]))
+            elif line.startswith('### '):
+                base = None
+            if not line.startswith('|'):
+                hdr = None
+                continue
+            cells = [x.strip() for x in line.strip('|').split('|')]
+            if hdr is None:
+                hdr = cells
+            elif not set(line) <= set('|- ') and 'Вставки' in hdr and 'Статы' in hdr:
+                rows.append((n, base, dict(zip(hdr, cells)), line))
+            elif not set(line) <= set('|- ') and 'Навык' in hdr and n in SLOT_CARD:
+                c, slot = dict(zip(hdr, cells)), SLOT_CARD[n]
+                b, where = int(c['ilvl']), f"#{n} основа {c['Основа']}, ilvl {c['ilvl']}"
+                forge[slot].add(b)
+                skill = next(v for top, v in SKILL if b <= top)
+                if int(c['Навык']) != skill:
+                    rep.add('1.1', 2, 0, f"{where}: навык {c['Навык']} вместо {skill}")
+                m = re.search(r'\((\d+)\) ×(\d+)', c.get('Металл') or c.get('Кайма', ''))
+                if not m or not ingots_ok(slot, int(m[1]), int(m[2])):
+                    rep.add('1.5', 2, 0, f"{where}: {c.get('Металл') or c.get('Кайма')}")
+    ids_found = {int(m[1]) for *_, line in rows if (m := re.search(r'\((\d+)\)', line))}
+    items = d.items(' UNION '.join(f'SELECT {e} e' for e in ids_found)) if ids_found else {}
+    out = []
+    for n, base, c, line in rows:
+        try:
+            entry = int(re.search(r'\((\d+)\)', line)[1])
+            o, drop = items[entry], n in (293, 294, 300, 301)
+            slot = SLOT_CARD.get(n) or c.get('Слот')
+            if drop:
+                key, ilvl = ('добыча', entry), int(c['ilvl'])
+            elif 'Основа, ilvl' in c:
+                name, lvl = c['Основа, ilvl'].rsplit(',', 1)
+                name, ilvl = name.strip('«» '), int(lvl)
+                if name[:2] in PREFIX and name[2:].isdigit():
+                    key, slot = name, PREFIX[name[:2]]
+                else:
+                    found = bases[norm(name)]
+                    key, slot = found['id'], d.types[found['type_id']]['name_ru']
+            else:
+                key, ilvl = base
+            gems = []
+            for part in c['Вставки'].split(' + '):
+                m = re.match(r'(.+?)(?: ×(\d))?$', part)
+                gems += [d.by_name[norm(m[1])]] * int(m[2] or 1)
+            cat = 0 if c['Катализатор'] == '-' else d.by_name[norm(c['Катализатор'])]
+            stats = collections.Counter()
+            for m in re.finditer(STAT_RE + r' \+(\d+)', c['Статы']):
+                stats[STATS[m[1]]] += int(m[2])
+            edits = []
+            for m in re.finditer(STAT_RE + r' (\d+) → (\d+)', c.get('Правка', c.get('Правка статов', ''))):
+                if stats[STATS[m[1]]] == int(m[2]):
+                    stats[STATS[m[1]]] = int(m[3])
+                if abs(int(m[2]) - int(m[3])) > 4:
+                    edits.append(m[0])
+            copy = c.get('Копия')
+            name = re.sub(r'\s*\(\d+\)$', '', copy or '').replace('копия ', '').strip('«» ') or o.get('ru') or o['name']
+            random = o['RandomProperty'] or o['RandomSuffix']
+            rest = re.sub(STAT_RE + r' \+\d+', '', c['Статы']).strip(' ,-')
+            prof = 1 if slot in MULT and d_prof(d, slot) == 1 else 2
+            out.append(
+                Sketch(
+                    f'#{n}',
+                    entry,
+                    name,
+                    (entry, o.get('ru') or o['name']) if random else None,
+                    key,
+                    ilvl,
+                    slot,
+                    prof,
+                    drop,
+                    n in RAID_CARDS,
+                    o['Quality'],
+                    o['ItemLevel'],
+                    gems,
+                    cat,
+                    stats,
+                    edits,
+                    bool(rest) or not stats,
+                )
+            )
+        except (KeyError, TypeError, ValueError) as e:
+            rep.add('0', 0, 0, f'#{n}: {type(e).__name__} {e}: {line[:140]}')
+    return out, forge
+
+
+def d_prof(d, type_name):
+    return next(t['profession_id'] for t in d.types.values() if t['name_ru'] == type_name)
+
+
+def selftest(d):
+    """Портит данные в памяти: каждое правило обязано сработать."""
+    clean = Report()
+    sketches, _ = ptr_sketches(d, clean)
+    game = next(s for s in sketches if s.entry < 100000 and not s.effect)
+    copy = next(s for s in sketches if s.orig)
+    base = game._replace(
+        type='Меч',
+        prof=1,
+        drop=False,
+        raid=False,
+        quality=2,
+        ilvl=46,
+        item_ilvl=48,
+        orig=None,
+        gems=[3864],
+        cat=0,
+        stats=collections.Counter({4: 4}),
+        edits=[],
+        effect=False,
+    )
+    first = Report()
+    check_sketches(d, first, [base])
+    result = {'исправный эскиз': not any(first.rows.values())}
+
+    def sketch(rule, *group, forge=None):
+        r = Report()
+        check_sketches(d, r, group, forge)
+        result[rule] = result.get(rule, True) and bool(r.rows[rule])
+
+    power = lambda n: collections.Counter({4: n})
+    sketch('2.2', base._replace(gems=[7910]))
+    sketch('4.2', base._replace(gems=[3864, 3864], effect=True, stats=collections.Counter()))
+    sketch('5.2', base._replace(item_ilvl=40))
+    sketch('5.3', base._replace(gems=[3864] * 3))
+    sketch('5.3', base._replace(quality=4, gems=[3864] * 3))
+    sketch('5.4', base._replace(stats=power(3)))
+    sketch('5.5', base._replace(edits=['сила 1 → 9']))
+    sketch('5.7', base._replace(ilvl=36), forge={'Меч': {36, 46}})
+    sketch('6.1', base._replace(stats=power(6)))
+    sketch('6.1', base._replace(stats=power(8), cat=3486))
+    sketch('6.2', base._replace(stats=power(9), cat=180482))
+    sketch('6.3', base._replace(quality=3))
+    sketch('6.4', base._replace(cat=3470))
+    sketch('6.5', base._replace(raid=True, cat=3486))
+    sketch('7.1', base, base)
+    sketch('7.2', base, base._replace(cat=3486))
+    sketch('8.1', base._replace(orig=(1, 'оригинал')))
+
+    class Broken(Data):
+        def __init__(self, tag, change):
+            self.tag, self.change = tag, change
+            super().__init__()
+
+        def q(self, sql, args=None):
+            r = [dict(x) for x in super().q(sql, args)]
+            if self.tag in sql:
+                self.change(r)
+            return r
+
+    def table(rule, tag, change):
+        r = Report()
+        out, _ = ptr_sketches(Broken(tag, change), r)
+        if rule == '5.5':
+            ok = any(s.edits for s in out)
+        else:
+            ok = len(r.rows[rule]) > len(clean.rows[rule])
+        result[rule] = result.get(rule, True) and ok
+
+    def every(**values):
+        return lambda rows: [x.update(values) for x in rows]
+
+    def raise_stat(rows):
+        for x in rows:
+            if x['entry'] == game.entry:
+                x[next(f'stat_value{i}' for i in range(1, 11) if 3 <= x[f'stat_type{i}'] <= 7)] += 5
+
+    def book(**values):
+        return lambda rows: [x.update(values) for x in rows if 190000 <= x['entry'] <= 199999]
+
+    table('1.1', 'FROM ap_recipe WHERE', every(req_skill=1))
+    table('1.2', 'FROM ap_recipe WHERE', every(quality_max=4))
+    table('1.3', 'SELECT i.*', every(Quality=2))
+    table(
+        '1.4',
+        'FROM creature c JOIN creature_template t ON t.entry = c.id',
+        lambda rows: [x.update(map=0) for x in rows if 'map' in x],
+    )
+    table('1.5', 'x.part_idx', every(count=1))
+    table('2.1', 'SELECT * FROM ap_material', every(ilvl_max=35))
+    table('3.1', 'SELECT * FROM ap_item_type', every(insert_mult=4))
+    table('5.1', 'npc_vendor', lambda rows: rows.append({'item': game.entry}))
+    table('5.1', 'quest_template', lambda rows: rows[0].update(RewardItem1=game.entry))
+    table('5.5', 'acore_world.item_template', raise_stat)
+    table('5.6', 'SELECT i.*', every(RequiredLevel=70))
+    table('8.2', 'creature_loot_template l JOIN item', lambda rows: rows.append({'e': game.entry}))
+    table('8.2', 'creature_loot_template l JOIN item', lambda rows: rows.append({'e': copy.orig[0]}))
+    table('8.3', 'Chance FROM reference_loot', lambda rows: [x.update(Chance=x['Item'] % 7 + 1) for x in rows])
+    table('8.3', 'Chance FROM gameobject_loot', lambda rows: rows.__delitem__(slice(0, None, 5)))
+    table('9.1', 'FROM ap_synergy WHERE', lambda rows: rows[0].update(teach_item=0))
+    table('9.2', 'SELECT i.*', book(Quality=1))
+    table('9.3', 'SELECT i.*', book(SellPrice=0))
+    result.update({rule: False for rule in TITLES if rule != '0' and rule not in result})
+    bad = [rule for rule, ok in result.items() if not ok]
+    print(
+        f"Самопроверка: правил {len(result) - 1}, " + (f"не сработали: {', '.join(bad)}" if bad else 'все срабатывают')
+    )
+    return not bad
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument('--cards', nargs='+', help='номера карточек или диапазоны')
+    p.add_argument('--rule', help='показать одно правило')
+    p.add_argument('--all', action='store_true', help='показать все строки')
+    p.add_argument('--selftest', action='store_true', help='проверить сами проверки')
+    a = p.parse_args()
+    d, rep = Data(), Report()
+    if a.selftest:
+        sys.exit(0 if selftest(d) else 1)
+    if a.cards:
+        ids = [i for x in a.cards for i in range(int(x.split('-')[0]), int(x.split('-')[-1]) + 1)]
+        sketches, forge = card_sketches(d, rep, ids)
+    else:
+        sketches, forge = ptr_sketches(d, rep)
+    check_sketches(d, rep, sketches, forge)
+
+    print(f"{'Карточки' if a.cards else 'PTR'}: эскизов {len(sketches)}")
+    failed = 0
+    checked = [r for r in TITLES if not a.rule or r == a.rule]
+    if a.cards:
+        checked = [
+            r
+            for r in checked
+            if r not in ('1.2', '1.3', '1.4', '2.1', '3.1', '5.1', '5.6', '8.2', '8.3') and r[0] != '9'
+        ]
+    for rule in checked:
+        groups = collections.defaultdict(list)
+        for prof, entry, text in rep.rows[rule]:
+            if (rule, entry) in EXCEPTIONS:
+                groups[f'исключение, {EXCEPTIONS[rule, entry]}'].append(text)
+            elif not a.cards and (rule, prof) in PENDING:
+                groups[PENDING[rule, prof] if ',' in PENDING[rule, prof] else f'ждёт {PENDING[rule, prof]}'].append(
+                    text
+                )
+            else:
+                groups['НАРУШЕНИЕ'].append(text)
+        failed += len(groups.get('НАРУШЕНИЕ', []))
+        if not groups:
+            if rule != '0':
+                print(f'{rule} {TITLES[rule]}: соблюдается')
+        for kind, texts in sorted(groups.items()):
+            print(f'{rule} {TITLES[rule]}: {kind} - {len(texts)}')
+            show = texts if a.all else texts[:5] if kind == 'НАРУШЕНИЕ' else []
+            for x in show:
+                print('    ' + x)
+            if show and len(show) < len(texts):
+                print(f'    … ещё {len(texts) - len(show)}')
+        if rep.manual[rule]:
+            print(f'{rule} {TITLES[rule]}: проверить вручную - {len(rep.manual[rule])}')
+            for x in rep.manual[rule] if a.all else []:
+                print('    ' + x)
+    print(f'Нарушений: {failed}')
+    sys.exit(1 if failed else 0)
+
+
+main()
