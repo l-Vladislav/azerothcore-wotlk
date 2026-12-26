@@ -43,8 +43,12 @@ TOOLS = 'Инструменты'
 ARMOR = ('Щит', 'Наручи', 'Наплечники', 'Пояс', 'Сапоги', 'Перчатки', 'Нагрудник', 'Поножи', 'Шлем')
 TWO_HANDED = ('Двуручный меч', 'Двуручный топор', 'Двуручный молот')
 METAL = 1
+LEATHER = 3
+ARMORSMITH, LEATHERWORKER = 2, 3
 # Слитков на одноручную основу: медь, бронза, железо, сталь, мифрил, торий.
 INGOTS = {2840: (6, 8), 2841: (8, 10), 3575: (8,), 3859: (8,), 3860: (8,), 12359: (10,)}
+# Кожа Кожевничества: тонкая, жесткая, толстая, плотная, грубая.
+HIDES = {2318: (6, 8), 2319: (8,), 4234: (8,), 4304: (8,), 8170: (10,)}
 CLASSIC = (60, 92, 23800)
 RAID_FLUX = 18567
 # Стихийный плавень: статы камней.
@@ -57,7 +61,7 @@ TITLES = {
     '1.2': 'качество основы',
     '1.3': 'основа добычи не для синего или эпического',
     '1.4': 'основа добычи вне подземелья и рейда',
-    '1.5': 'число слитков основы',
+    '1.5': 'число слитков или кожи основы',
     '2.1': 'окно материала',
     '2.2': 'камень вне окна основы',
     '3.1': 'множитель типа',
@@ -187,8 +191,8 @@ class Data:
         return rows
 
 
-def ingots_ok(slot, metal, count):
-    grid = INGOTS.get(metal)
+def ingots_ok(slot, metal, count, grids=INGOTS):
+    grid = grids.get(metal)
     if grid is None:
         return False
     if slot in TWO_HANDED:
@@ -249,7 +253,7 @@ def check_sketches(d, rep, sketches, forge=None):
             bad('2.2', 'камни ' + ', '.join(f'+{v}' for v in wrong))
         if s.item_ilvl < b:
             bad('5.2', f'ilvl предмета {s.item_ilvl}')
-        senior = max((x for x in forge.get(s.type, ()) if x <= s.item_ilvl), default=s.ilvl)
+        senior = max((x for x in forge.get((s.prof, s.type), ()) if x <= s.item_ilvl), default=s.ilvl)
         if not s.drop and senior > s.ilvl:
             bad('5.7', f'ilvl предмета {s.item_ilvl}, есть основа ilvl {senior}')
         if s.effect and not s.stats and len(s.gems) > 1 and len(set(s.gems)) == 1:
@@ -369,7 +373,8 @@ def ptr_sketches(d, rep):
         'SELECT x.recipe_id, x.part_idx, x.item_entry, x.count FROM ap_recipe_item x '
         'JOIN ap_recipe r ON r.id = x.recipe_id '
         'JOIN ap_type_part p ON p.type_id = r.type_id AND p.idx = x.part_idx '
-        f'WHERE p.part_kind_id = {METAL} ORDER BY x.recipe_id, x.part_idx'
+        'JOIN ap_item_type t ON t.id = r.type_id '
+        f'WHERE p.part_kind_id = IF(t.profession_id = {LEATHERWORKER}, {LEATHER}, {METAL}) ORDER BY x.recipe_id, x.part_idx'
     ):
         metal[r['recipe_id']].append((r['item_entry'], r['count']))
     ilvl, forge = {}, collections.defaultdict(set)
@@ -383,12 +388,13 @@ def ptr_sketches(d, rep):
         if r['acquire'] != 'forge':
             continue
         if t['name_ru'] != TOOLS:
-            forge[t['name_ru']].add(b)
+            forge[t['profession_id'], t['name_ru']].add(b)
             parts = metal[r['id']]
             main = parts[0][0] if parts else 0
             count = parts[0][1] if parts and t['name_ru'] in ARMOR else sum(n for e, n in parts if e == main)
-            if not ingots_ok(t['name_ru'], main, count):
-                rep.add('1.5', t['profession_id'], r['id'], f'{where}: металл {main} ×{count}')
+            grids = HIDES if t['profession_id'] == LEATHERWORKER else INGOTS
+            if not ingots_ok(t['name_ru'], main, count, grids):
+                rep.add('1.5', t['profession_id'], r['id'], f'{where}: материал {main} ×{count}')
             skill = next(v for top, v in SKILL if b <= top)
             if r['req_skill'] != skill:
                 rep.add('1.1', t['profession_id'], r['id'], f"{where}: навык {r['req_skill']} вместо {skill}")
@@ -586,6 +592,9 @@ PREFIX = {
     'Пр': 'Перчатки',
 }
 RAID_CARDS = (294, 301)
+# Карточки Кожевничества, номер: слот.
+LEATHER_CARD = {}
+SLOT_CARD.update(LEATHER_CARD)
 STAT_RE = r'(ловкость|сила|интеллект|дух|выносливость)'
 
 
@@ -603,7 +612,8 @@ def card_sketches(d, rep, ids):
         "JOIN item_template i ON i.entry = x.result_entry WHERE r.acquire = 'forge' AND r.enabled = 1 "
         'GROUP BY r.id, r.type_id'
     ):
-        forge[d.types[r['type_id']]['name_ru']].add(r['l'])
+        t = d.types[r['type_id']]
+        forge[t['profession_id'], t['name_ru']].add(r['l'])
     rows = []
     for n in ids:
         base = hdr = None
@@ -624,13 +634,14 @@ def card_sketches(d, rep, ids):
             elif not set(line) <= set('|- ') and 'Навык' in hdr and n in SLOT_CARD:
                 c, slot = dict(zip(hdr, cells)), SLOT_CARD[n]
                 b, where = int(c['ilvl']), f"#{n} основа {c['Основа']}, ilvl {c['ilvl']}"
-                forge[slot].add(b)
+                forge[card_prof(d, n, slot), slot].add(b)
                 skill = next(v for top, v in SKILL if b <= top)
                 if int(c['Навык']) != skill:
-                    rep.add('1.1', 2, 0, f"{where}: навык {c['Навык']} вместо {skill}")
-                m = re.search(r'\((\d+)\) ×(\d+)', c.get('Металл') or c.get('Кайма', ''))
-                if not m or not ingots_ok(slot, int(m[1]), int(m[2])):
-                    rep.add('1.5', 2, c['Основа'], f"{where}: {c.get('Металл') or c.get('Кайма')}")
+                    rep.add('1.1', card_prof(d, n, slot), 0, f"{where}: навык {c['Навык']} вместо {skill}")
+                main = c.get('Кожа' if n in LEATHER_CARD else 'Металл') or c.get('Кайма', '')
+                m = re.search(r'\((\d+)\) ×(\d+)', main)
+                if not m or not ingots_ok(slot, int(m[1]), int(m[2]), HIDES if n in LEATHER_CARD else INGOTS):
+                    rep.add('1.5', card_prof(d, n, slot), c['Основа'], f'{where}: {main}')
     ids_found = {int(m[1]) for *_, line in rows if (m := re.search(r'\((\d+)\)', line))}
     items = d.items(' UNION '.join(f'SELECT {e} e' for e in ids_found)) if ids_found else {}
     out = []
@@ -669,7 +680,7 @@ def card_sketches(d, rep, ids):
             name = re.sub(r'\s*\(\d+\)$', '', copy or '').replace('копия ', '').strip('«» ') or o.get('ru') or o['name']
             random = o['RandomProperty'] or o['RandomSuffix']
             rest = re.sub(STAT_RE + r' \+\d+', '', c['Статы']).strip(' ,-')
-            prof = 1 if slot in MULT and d_prof(d, slot) == 1 else 2
+            prof = card_prof(d, n, slot)
             out.append(
                 Sketch(
                     f'#{n}',
@@ -696,8 +707,10 @@ def card_sketches(d, rep, ids):
     return out, forge
 
 
-def d_prof(d, type_name):
-    return next(t['profession_id'] for t in d.types.values() if t['name_ru'] == type_name)
+def card_prof(d, card, type_name):
+    if card in LEATHER_CARD:
+        return LEATHERWORKER
+    return next((1 for t in d.types.values() if t['name_ru'] == type_name and t['profession_id'] == 1), ARMORSMITH)
 
 
 def selftest(d):
@@ -738,7 +751,7 @@ def selftest(d):
     sketch('5.3', base._replace(quality=4, gems=[3864] * 3))
     sketch('5.4', base._replace(stats=power(3)))
     sketch('5.5', base._replace(edits=['сила 1 → 9']))
-    sketch('5.7', base._replace(ilvl=36), forge={'Меч': {36, 46}})
+    sketch('5.7', base._replace(ilvl=36), forge={(1, 'Меч'): {36, 46}})
     sketch('6.1', base._replace(stats=power(6)))
     sketch('6.1', base._replace(stats=power(8), cat=3486))
     sketch('6.2', base._replace(stats=power(9), cat=180482))
