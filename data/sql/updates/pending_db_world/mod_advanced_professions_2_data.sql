@@ -24,9 +24,10 @@ INSERT INTO `ap_config` (`name`, `value`, `comment`) VALUES ('gc_enabled','1','�
 INSERT INTO `ap_config` (`name`, `value`, `comment`) VALUES ('insert_sound','10589','SoundEntries работы с камнем при инкрустации (10589 - JewelCraftingLoop); 0 - без звука');
 INSERT INTO `ap_config` (`name`, `value`, `comment`) VALUES ('insert_sound_ms','2500','Шаг между звуками инкрустации в миллисекундах; 0 - без звука');
 INSERT INTO `ap_config` (`name`, `value`, `comment`) VALUES ('insert_time_ms','5000','Сколько миллисекунд идёт инкрустация; 0 - мгновенно');
-INSERT INTO `ap_config` (`name`, `value`, `comment`) VALUES ('learn_gap','50','Рецепты слабее, чем «навык минус learn_gap», успешную ковку навыку больше не учат (§5.1)');
+INSERT INTO `ap_config` (`name`, `value`, `comment`) VALUES ('learn_gap','25','Рецепты слабее, чем «навык минус learn_gap», успешную ковку навыку больше не учат (§5.1)');
 INSERT INTO `ap_config` (`name`, `value`, `comment`) VALUES ('salvage_pct','20','Сколько процентов вложенного возвращает разбор');
-INSERT INTO `ap_config` (`name`, `value`, `comment`) VALUES ('skill_per_craft','2','Навык за удачную ковку основы. Доводка навыку не учит, неудача тоже (§5.1)');
+INSERT INTO `ap_config` (`name`, `value`, `comment`) VALUES ('skill_per_craft','1','Навык за удачную ковку рецепта по навыку или легче не более чем на learn_gap. Доводка навыку не учит, неудача тоже (§5.1)');
+INSERT INTO `ap_config` (`name`, `value`, `comment`) VALUES ('skill_per_hard_craft','2','Навык за удачную ковку рецепта, требующего навык выше текущего (§5.1)');
 INSERT INTO `ap_config` (`name`, `value`, `comment`) VALUES ('static_version','89','Версия статики окна (тексты типов, частей, корзин): аддон сверяет её со своей');
 INSERT INTO `ap_config` (`name`, `value`, `comment`) VALUES ('station_distance','6','Расстояние до объекта верстака, ярды');
 INSERT INTO `ap_config` (`name`, `value`, `comment`) VALUES ('station_required','1','1 - команды верстака выполняются только у объекта верстака');
