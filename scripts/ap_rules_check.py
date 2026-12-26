@@ -263,7 +263,7 @@ def check_sketches(d, rep, sketches, forge=None):
             bad('5.7', f'ilvl предмета {s.item_ilvl}, есть основа ilvl {senior}')
         if s.effect and not s.stats and len(s.gems) > 1 and len(set(s.gems)) == 1:
             bad('4.2', f'{len(s.gems)} одинаковых')
-        limit = 3 if s.drop or s.quality >= 3 else 2
+        limit = 3 if s.drop or s.quality >= 3 and s.ilvl >= 36 else 2
         if not 1 <= len(s.gems) <= limit or s.quality >= 4 and (len(s.gems) < 3 or not s.cat):
             bad('5.3', f'вставок {len(s.gems)}, качество {s.quality}, катализатор {"есть" if s.cat else "нет"}')
         for text in s.edits:
@@ -788,6 +788,7 @@ def selftest(d):
     sketch('5.2', base._replace(item_ilvl=40))
     sketch('5.3', base._replace(gems=[3864] * 3))
     sketch('5.3', base._replace(quality=4, gems=[3864] * 3))
+    sketch('5.3', base._replace(quality=3, ilvl=30, gems=[1206] * 3, cat=3478))
     sketch('5.4', base._replace(stats=power(3)))
     sketch('5.5', base._replace(edits=['сила 1 → 9']))
     sketch('5.7', base._replace(ilvl=36), forge={(1, 'Меч', 0): {36, 46}})
