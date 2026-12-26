@@ -35,6 +35,8 @@
   железо, сталь и мифрил 8, торий 10. Двуручное - на 30 % больше,
   древковое - как одноручное. Броня и
   щиты - сетка × множитель / 2 с округлением вверх.
+  У Кожевничества считается кожа: тонкая 6-8, жесткая, толстая и плотная 8,
+  грубая 10 - по той же формуле.
 
 ## 2. Окна камней
 
@@ -164,7 +166,7 @@
 
 ```bash
 docker exec -i ac-admin-panel python - < scripts/ap_rules_check.py                                 # PTR
-docker exec -i ac-admin-panel python - --cards 285-295 298-301 < scripts/ap_rules_check.py         # карточки
+docker exec -i ac-admin-panel python - --cards 285-295 298-301 317-344 < scripts/ap_rules_check.py # карточки
 docker exec -i ac-admin-panel python - --rule 6.1 --all < scripts/ap_rules_check.py                # одно правило
 docker exec -i ac-admin-panel python - --selftest < scripts/ap_rules_check.py                      # сами проверки
 ```
