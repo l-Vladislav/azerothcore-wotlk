@@ -293,3 +293,11 @@ SET @ddl := IF(@has = 0, 'ALTER TABLE `ap_item_type` ADD COLUMN `inventory_type`
 PREPARE stmt FROM @ddl;
 EXECUTE stmt;
 DEALLOCATE PREPARE stmt;
+
+-- Количество изделия у рецепта станка
+SET @has := (SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'ap_recipe_result' AND column_name = 'count');
+SET @ddl := IF(@has = 0, 'ALTER TABLE `ap_recipe_result` ADD COLUMN `count` tinyint unsigned NOT NULL DEFAULT ''1'' COMMENT ''Сколько штук изделия выходит за одну работу; больше одной - только у рецептов станков'' AFTER `pool_hi`', 'SELECT 1');
+PREPARE stmt FROM @ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
