@@ -171,7 +171,7 @@
 
 ```bash
 docker exec -i ac-admin-panel python - < scripts/ap_rules_check.py                                 # PTR
-docker exec -i ac-admin-panel python - --cards 285-295 298-301 317-344 349 350 355 < scripts/ap_rules_check.py # карточки
+docker exec -i ac-admin-panel python - --cards 285-295 298-301 317-344 349 350 355 360-376 < scripts/ap_rules_check.py # карточки
 docker exec -i ac-admin-panel python - --rule 6.1 --all < scripts/ap_rules_check.py                # одно правило
 docker exec -i ac-admin-panel python - --selftest < scripts/ap_rules_check.py                      # сами проверки
 ```
