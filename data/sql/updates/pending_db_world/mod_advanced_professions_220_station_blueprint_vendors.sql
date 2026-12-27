@@ -23,7 +23,6 @@ INSERT INTO `ap_tmp_blueprint` VALUES
 (190436, 1, 175, 'Recipe: Thorium Bar'),
 (190437, 1, 175, 'Recipe: Dark Iron Bar'),
 (190438, 1, 175, 'Recipe: Enchanted Thorium Bar'),
-(190439, 1, 225, 'Recipe: Elementium Bar'),
 (190440, 2, 0, 'Recipe: Bolt of Linen Cloth'),
 (190441, 2, 50, 'Recipe: Bolt of Woolen Cloth'),
 (190442, 2, 100, 'Recipe: Bolt of Silk Cloth'),
@@ -137,3 +136,9 @@ DROP TEMPORARY TABLE `ap_tmp_blueprint`;
 DELETE FROM `npc_vendor` WHERE `entry` = 11189 AND `item` IN (14526, 190445);
 INSERT INTO `npc_vendor` (`entry`, `slot`, `item`, `maxcount`, `incrtime`, `ExtendedCost`, `VerifiedBuild`) VALUES
 (11189, 0, 190445, 0, 0, 0, 0);
+
+-- Чертеж элементиевого слитка падает с Криксикса вместо игрового учебника.
+DELETE FROM `npc_vendor` WHERE `item` = 190439;
+DELETE FROM `creature_loot_template` WHERE `Entry` = 14401 AND `Item` IN (44956, 190439);
+INSERT INTO `creature_loot_template` (`Entry`, `Item`, `Reference`, `Chance`, `QuestRequired`, `LootMode`, `GroupId`, `MinCount`, `MaxCount`, `Comment`) VALUES
+(14401, 190439, 0, 100, 0, 1, 0, 1, 1, 'Master Elemental Shaper Krixix - Recipe: Elementium Bar');
