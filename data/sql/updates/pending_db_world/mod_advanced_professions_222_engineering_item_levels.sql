@@ -47,3 +47,44 @@ WHERE `RequiredSkill` = 202 AND `entry` IN (4391, 4393, 4396, 9508, 10576, 16022
 -- «Солонка»: навык кожевничества
 UPDATE `item_template` SET `RequiredSkill` = 0, `requiredspell` = 0, `RequiredLevel` = 40
 WHERE `RequiredSkill` = 165 AND `entry` IN (15846);
+
+-- Копии Gear Ascension: уровень исходного предмета
+UPDATE `item_template` SET `RequiredSkill` = 0, `requiredspell` = 0, `RequiredLevel` = 1
+WHERE `RequiredSkill` = 202 AND `entry` IN (347531, 347532, 347533);
+
+UPDATE `item_template` SET `RequiredSkill` = 0, `requiredspell` = 0, `RequiredLevel` = 10
+WHERE `RequiredSkill` = 202 AND `entry` IN (347201, 347202);
+
+UPDATE `item_template` SET `RequiredSkill` = 0, `requiredspell` = 0, `RequiredLevel` = 15
+WHERE `RequiredSkill` = 202 AND `entry` IN (347231, 347232, 348231, 348232);
+
+UPDATE `item_template` SET `RequiredSkill` = 0, `requiredspell` = 0, `RequiredLevel` = 20
+WHERE `RequiredSkill` = 202 AND `entry` IN (347251, 347252, 347271, 347272);
+
+UPDATE `item_template` SET `RequiredSkill` = 0, `requiredspell` = 0, `RequiredLevel` = 25
+WHERE `RequiredSkill` = 202 AND `entry` IN (349361, 349362);
+
+UPDATE `item_template` SET `RequiredSkill` = 0, `requiredspell` = 0, `RequiredLevel` = 30
+WHERE `RequiredSkill` = 202 AND `entry` IN (347301, 347302);
+
+UPDATE `item_template` SET `RequiredSkill` = 0, `requiredspell` = 0, `RequiredLevel` = 35
+WHERE `RequiredSkill` = 202 AND `entry` IN (348001, 348002, 349371, 349372, 349381, 349382, 349391, 349392, 349441,
+    349442, 349451, 349452, 349461, 349462, 349471, 349472, 349491, 349492, 349541, 349542, 349551, 349552, 349561,
+    349562, 349581, 349582);
+
+UPDATE `item_template` SET `RequiredSkill` = 0, `requiredspell` = 0, `RequiredLevel` = 40
+WHERE `RequiredSkill` = 202 AND `entry` IN (349401, 349402, 349411, 349412, 349511, 349512, 349513, 349521, 349522,
+    349591, 349592, 349593, 349601, 349602);
+
+UPDATE `item_template` SET `RequiredSkill` = 0, `requiredspell` = 0, `RequiredLevel` = 45
+WHERE `RequiredSkill` = 202 AND `entry` IN (350971, 350972, 351181, 351182);
+
+UPDATE `item_template` SET `RequiredSkill` = 0, `requiredspell` = 0, `RequiredLevel` = 50
+WHERE `RequiredSkill` = 202 AND `entry` IN (351001, 351002);
+
+UPDATE `item_template` SET `RequiredSkill` = 0, `requiredspell` = 0, `RequiredLevel` = 60
+WHERE `RequiredSkill` = 202 AND `entry` IN (352161);
+
+UPDATE `item_template` SET `RequiredSkill` = 0, `requiredspell` = 0
+WHERE `RequiredSkill` = 202 AND `entry` IN (320581, 347281, 347282, 347291, 347292, 349481, 349482, 351021, 351171,
+    351191, 351201, 351341, 351351);
