@@ -31,6 +31,7 @@ MULT = {
     'Древковое': 2,
     'Щит': 1.5,
     'Наручи': 1.5,
+    'Плащ': 1.5,
     'Наплечники': 2,
     'Пояс': 2,
     'Сапоги': 2,
@@ -39,8 +40,8 @@ MULT = {
     'Поножи': 2.5,
     'Шлем': 3,
 }
-TOOLS = 'Инструменты'
-ARMOR = ('Щит', 'Наручи', 'Наплечники', 'Пояс', 'Сапоги', 'Перчатки', 'Нагрудник', 'Поножи', 'Шлем')
+NO_SOCKETS = ('Инструменты', 'Выделка', 'Кожаные изделия')
+ARMOR = ('Щит', 'Наручи', 'Плащ', 'Наплечники', 'Пояс', 'Сапоги', 'Перчатки', 'Нагрудник', 'Поножи', 'Шлем')
 TWO_HANDED = ('Двуручный меч', 'Двуручный топор', 'Двуручный молот')
 METAL = 1
 LEATHER = 3
@@ -263,7 +264,7 @@ def check_sketches(d, rep, sketches, forge=None):
             bad('5.7', f'ilvl предмета {s.item_ilvl}, есть основа ilvl {senior}')
         if s.effect and not s.stats and len(s.gems) > 1 and len(set(s.gems)) == 1:
             bad('4.2', f'{len(s.gems)} одинаковых')
-        limit = 3 if s.drop or s.quality >= 3 else 2
+        limit = 3 if s.drop or s.quality >= 3 and s.ilvl >= 36 else 2
         if not 1 <= len(s.gems) <= limit or s.quality >= 4 and (len(s.gems) < 3 or not s.cat):
             bad('5.3', f'вставок {len(s.gems)}, качество {s.quality}, катализатор {"есть" if s.cat else "нет"}')
         for text in s.edits:
@@ -370,7 +371,7 @@ def ptr_sketches(d, rep):
                 f"+{m['stat_value']}: {m['ilvl_min']}-{m['ilvl_max']}",
             )
     for t in d.types.values():
-        if t['name_ru'] != TOOLS and float(t['insert_mult']) != MULT.get(t['name_ru']):
+        if t['name_ru'] not in NO_SOCKETS and float(t['insert_mult']) != MULT.get(t['name_ru']):
             rep.add('3.1', t['profession_id'], t['id'], f"{t['name_ru']}: {t['insert_mult']}")
 
     metal = collections.defaultdict(list)
@@ -393,7 +394,7 @@ def ptr_sketches(d, rep):
         where = f"основа {r['id']} «{r['name_ru']}», ilvl {b}"
         if r['acquire'] != 'forge':
             continue
-        if t['name_ru'] != TOOLS:
+        if t['name_ru'] not in NO_SOCKETS:
             forge[t['profession_id'], t['name_ru'], armor(t['profession_id'], res[0])].add(b)
             parts = metal[r['id']]
             main = parts[0][0] if parts else 0
@@ -597,9 +598,10 @@ PREFIX = {
     'Сп': 'Сапоги',
     'Нр': 'Наручи',
     'Пр': 'Перчатки',
+    'Пл': 'Плащ',
 }
 RAID_CARDS = (294, 301)
-# Карточки Кожевничества, номер: слот и вид доспеха (2 - кожа, 3 - кольчуга).
+# Карточки Кожевничества, номер: слот и вид доспеха (1 - ткань, 2 - кожа, 3 - кольчуга).
 LEATHER_CARD = {
     317: ('Нагрудник', 2),
     318: ('Шлем', 2),
@@ -625,9 +627,11 @@ LEATHER_CARD = {
     338: ('Сапоги', 3),
     339: ('Наручи', 3),
     340: ('Перчатки', 3),
+    349: ('Плащ', 1),
 }
 LEATHER_DUNGEON = (341, 343)
 LEATHER_RAID = (342, 344)
+LEATHER_SET = (350,)
 SLOT_CARD.update({n: slot for n, (slot, _) in LEATHER_CARD.items()})
 RAID_CARDS += LEATHER_RAID
 DROP_CARDS = (293, 294, 300, 301) + LEATHER_DUNGEON + LEATHER_RAID
@@ -746,7 +750,7 @@ def card_sketches(d, rep, ids):
 
 
 def card_prof(d, card, type_name):
-    if card in LEATHER_CARD or card in LEATHER_DUNGEON + LEATHER_RAID:
+    if card in LEATHER_CARD or card in LEATHER_DUNGEON + LEATHER_RAID + LEATHER_SET:
         return LEATHERWORKER
     return next((1 for t in d.types.values() if t['name_ru'] == type_name and t['profession_id'] == 1), ARMORSMITH)
 
@@ -788,6 +792,7 @@ def selftest(d):
     sketch('5.2', base._replace(item_ilvl=40))
     sketch('5.3', base._replace(gems=[3864] * 3))
     sketch('5.3', base._replace(quality=4, gems=[3864] * 3))
+    sketch('5.3', base._replace(quality=3, ilvl=30, gems=[1206] * 3, cat=3478))
     sketch('5.4', base._replace(stats=power(3)))
     sketch('5.5', base._replace(edits=['сила 1 → 9']))
     sketch('5.7', base._replace(ilvl=36), forge={(1, 'Меч', 0): {36, 46}})
