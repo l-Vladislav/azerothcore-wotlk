@@ -13,7 +13,7 @@ INSERT INTO `spell_script_names` (`spell_id`, `ScriptName`) VALUES (483, 'spell_
 
 DELETE FROM `ap_config`;
 INSERT INTO `ap_config` (`name`, `value`, `comment`) VALUES ('base_chance','75','Шанс успеха при разрыве навык-сложность, равном нулю, %');
-INSERT INTO `ap_config` (`name`, `value`, `comment`) VALUES ('catalog_version','2096','Версия каталога окна (справочники, типы, ячейки, материалы, фильтры): аддон держит его в кэше и просит только при расхождении');
+INSERT INTO `ap_config` (`name`, `value`, `comment`) VALUES ('catalog_version','2097','Версия каталога окна (справочники, типы, ячейки, материалы, фильтры): аддон держит его в кэше и просит только при расхождении');
 INSERT INTO `ap_config` (`name`, `value`, `comment`) VALUES ('chance_step','1','На сколько % меняется шанс за каждую единицу разрыва');
 INSERT INTO `ap_config` (`name`, `value`, `comment`) VALUES ('craft_sound','4614','SoundEntries удара молота во время ковки (4614 - BlackSmithCrafting); 0 - без звука');
 INSERT INTO `ap_config` (`name`, `value`, `comment`) VALUES ('craft_sound_ms','2500','Шаг между ударами молота в миллисекундах; 0 - без звука');
@@ -28,7 +28,7 @@ INSERT INTO `ap_config` (`name`, `value`, `comment`) VALUES ('learn_gap','25','�
 INSERT INTO `ap_config` (`name`, `value`, `comment`) VALUES ('salvage_pct','20','Сколько процентов вложенного возвращает разбор');
 INSERT INTO `ap_config` (`name`, `value`, `comment`) VALUES ('skill_per_craft','1','Навык за удачную ковку рецепта по навыку или легче не более чем на learn_gap. Доводка навыку не учит, неудача тоже (§5.1)');
 INSERT INTO `ap_config` (`name`, `value`, `comment`) VALUES ('skill_per_hard_craft','2','Навык за удачную ковку рецепта, требующего навык выше текущего (§5.1)');
-INSERT INTO `ap_config` (`name`, `value`, `comment`) VALUES ('static_version','91','Версия статики окна (тексты типов, частей, корзин): аддон сверяет её со своей');
+INSERT INTO `ap_config` (`name`, `value`, `comment`) VALUES ('static_version','92','Версия статики окна (тексты типов, частей, корзин): аддон сверяет её со своей');
 INSERT INTO `ap_config` (`name`, `value`, `comment`) VALUES ('station_distance','6','Расстояние до объекта верстака, ярды');
 INSERT INTO `ap_config` (`name`, `value`, `comment`) VALUES ('station_required','1','1 - команды верстака выполняются только у объекта верстака');
 
@@ -59,6 +59,7 @@ INSERT INTO `ap_part_kind` (`id`, `code`, `name_ru`, `sort`, `enabled`) VALUES (
 INSERT INTO `ap_part_kind` (`id`, `code`, `name_ru`, `sort`, `enabled`) VALUES (9,'hide','Шкура и чешуя',36,1);
 INSERT INTO `ap_part_kind` (`id`, `code`, `name_ru`, `sort`, `enabled`) VALUES (10,'raw_hide','Сырая шкура',37,1);
 INSERT INTO `ap_part_kind` (`id`, `code`, `name_ru`, `sort`, `enabled`) VALUES (11,'salt','Соль',38,1);
+INSERT INTO `ap_part_kind` (`id`, `code`, `name_ru`, `sort`, `enabled`) VALUES (12,'special_leather','Особая кожа',39,1);
 
 DELETE FROM `ap_insert_type`;
 INSERT INTO `ap_insert_type` (`id`, `code`, `name_ru`, `sort`, `enabled`) VALUES (1,'gem','Самоцвет',10,1);
@@ -97,6 +98,7 @@ INSERT INTO `ap_item_type` (`id`, `code`, `name_ru`, `sub_ru`, `item_class`, `it
 INSERT INTO `ap_item_type` (`id`, `code`, `name_ru`, `sub_ru`, `item_class`, `item_subclass`, `displayid`, `sheet_art`, `sort`, `enabled`, `fail_entry`, `pool_lo`, `pool_hi`, `profession_id`, `insert_mult`, `inventory_type`) VALUES (29,'leather_wrists','Наручи','запястья',4,2,14493,'item-wrists',97,1,130006,0,0,3,1.5,9);
 INSERT INTO `ap_item_type` (`id`, `code`, `name_ru`, `sub_ru`, `item_class`, `item_subclass`, `displayid`, `sheet_art`, `sort`, `enabled`, `fail_entry`, `pool_lo`, `pool_hi`, `profession_id`, `insert_mult`, `inventory_type`) VALUES (30,'leather_hands','Перчатки','кисти рук',4,2,2686,'item-hands',98,1,130007,0,0,3,2.0,10);
 INSERT INTO `ap_item_type` (`id`, `code`, `name_ru`, `sub_ru`, `item_class`, `item_subclass`, `displayid`, `sheet_art`, `sort`, `enabled`, `fail_entry`, `pool_lo`, `pool_hi`, `profession_id`, `insert_mult`, `inventory_type`) VALUES (31,'curing','Выделка','кожа и шкуры',2,14,5086,'',99,1,132236,0,0,3,1.0,0);
+INSERT INTO `ap_item_type` (`id`, `code`, `name_ru`, `sub_ru`, `item_class`, `item_subclass`, `displayid`, `sheet_art`, `sort`, `enabled`, `fail_entry`, `pool_lo`, `pool_hi`, `profession_id`, `insert_mult`, `inventory_type`) VALUES (32,'leather_goods','Кожаные изделия','накладки, колчаны, сумки',2,14,7450,'',100,1,132237,0,0,3,1.0,0);
 
 DELETE FROM `ap_type_part`;
 INSERT INTO `ap_type_part` (`type_id`, `idx`, `label_ru`, `required`, `part_kind_id`) VALUES (1,1,'Навершие',0,1);
@@ -192,6 +194,10 @@ INSERT INTO `ap_type_part` (`type_id`, `idx`, `label_ru`, `required`, `part_kind
 INSERT INTO `ap_type_part` (`type_id`, `idx`, `label_ru`, `required`, `part_kind_id`) VALUES (31,1,'Кожа',0,3);
 INSERT INTO `ap_type_part` (`type_id`, `idx`, `label_ru`, `required`, `part_kind_id`) VALUES (31,2,'Сырье',0,10);
 INSERT INTO `ap_type_part` (`type_id`, `idx`, `label_ru`, `required`, `part_kind_id`) VALUES (31,3,'Соль',0,11);
+INSERT INTO `ap_type_part` (`type_id`, `idx`, `label_ru`, `required`, `part_kind_id`) VALUES (32,1,'Кожа',0,3);
+INSERT INTO `ap_type_part` (`type_id`, `idx`, `label_ru`, `required`, `part_kind_id`) VALUES (32,2,'Нить',0,8);
+INSERT INTO `ap_type_part` (`type_id`, `idx`, `label_ru`, `required`, `part_kind_id`) VALUES (32,3,'Отделка',0,9);
+INSERT INTO `ap_type_part` (`type_id`, `idx`, `label_ru`, `required`, `part_kind_id`) VALUES (32,4,'Особая кожа',0,12);
 
 DELETE FROM `ap_type_subclass`;
 INSERT INTO `ap_type_subclass` (`type_id`, `item_subclass`, `ilvl_min`, `ilvl_max`) VALUES (15,3,0,35);
@@ -227,6 +233,7 @@ INSERT INTO `ap_type_subclass` (`type_id`, `item_subclass`, `ilvl_min`, `ilvl_ma
 INSERT INTO `ap_type_subclass` (`type_id`, `item_subclass`, `ilvl_min`, `ilvl_max`) VALUES (30,2,0,0);
 INSERT INTO `ap_type_subclass` (`type_id`, `item_subclass`, `ilvl_min`, `ilvl_max`) VALUES (30,3,36,0);
 INSERT INTO `ap_type_subclass` (`type_id`, `item_subclass`, `ilvl_min`, `ilvl_max`) VALUES (31,14,1000,1000);
+INSERT INTO `ap_type_subclass` (`type_id`, `item_subclass`, `ilvl_min`, `ilvl_max`) VALUES (32,14,1001,1001);
 
 DELETE FROM `ap_ilvl_level`;
 INSERT INTO `ap_ilvl_level` (`ilvl_max`, `req_level`) VALUES (10,1);
@@ -387,6 +394,7 @@ INSERT INTO `ap_material` (`profession_id`, `entry`, `role`, `stat_type`, `stat_
 INSERT INTO `ap_material` (`profession_id`, `entry`, `role`, `stat_type`, `stat_value`, `name_ru`, `enabled`, `ilvl_min`, `ilvl_max`, `part_kind_id`, `insert_type_id`, `quality_min`, `quality_max`) VALUES (3,4289,'base',0,0,'',1,0,0,11,0,0,0);
 INSERT INTO `ap_material` (`profession_id`, `entry`, `role`, `stat_type`, `stat_value`, `name_ru`, `enabled`, `ilvl_min`, `ilvl_max`, `part_kind_id`, `insert_type_id`, `quality_min`, `quality_max`) VALUES (3,4291,'base',0,0,'',1,0,0,8,0,0,0);
 INSERT INTO `ap_material` (`profession_id`, `entry`, `role`, `stat_type`, `stat_value`, `name_ru`, `enabled`, `ilvl_min`, `ilvl_max`, `part_kind_id`, `insert_type_id`, `quality_min`, `quality_max`) VALUES (3,4304,'base',0,0,'',1,0,0,3,0,0,0);
+INSERT INTO `ap_material` (`profession_id`, `entry`, `role`, `stat_type`, `stat_value`, `name_ru`, `enabled`, `ilvl_min`, `ilvl_max`, `part_kind_id`, `insert_type_id`, `quality_min`, `quality_max`) VALUES (3,5082,'base',0,0,'',1,0,0,12,0,0,0);
 INSERT INTO `ap_material` (`profession_id`, `entry`, `role`, `stat_type`, `stat_value`, `name_ru`, `enabled`, `ilvl_min`, `ilvl_max`, `part_kind_id`, `insert_type_id`, `quality_min`, `quality_max`) VALUES (3,5498,'insert',6,1,'',1,1,20,0,1,1,3);
 INSERT INTO `ap_material` (`profession_id`, `entry`, `role`, `stat_type`, `stat_value`, `name_ru`, `enabled`, `ilvl_min`, `ilvl_max`, `part_kind_id`, `insert_type_id`, `quality_min`, `quality_max`) VALUES (3,5500,'insert',6,2,'',1,21,35,0,1,1,3);
 INSERT INTO `ap_material` (`profession_id`, `entry`, `role`, `stat_type`, `stat_value`, `name_ru`, `enabled`, `ilvl_min`, `ilvl_max`, `part_kind_id`, `insert_type_id`, `quality_min`, `quality_max`) VALUES (3,7909,'insert',7,4,'',1,36,50,0,1,1,3);
@@ -410,6 +418,7 @@ INSERT INTO `ap_material` (`profession_id`, `entry`, `role`, `stat_type`, `stat_
 INSERT INTO `ap_material` (`profession_id`, `entry`, `role`, `stat_type`, `stat_value`, `name_ru`, `enabled`, `ilvl_min`, `ilvl_max`, `part_kind_id`, `insert_type_id`, `quality_min`, `quality_max`) VALUES (3,15407,'base',0,0,'',1,0,0,9,0,0,0);
 INSERT INTO `ap_material` (`profession_id`, `entry`, `role`, `stat_type`, `stat_value`, `name_ru`, `enabled`, `ilvl_min`, `ilvl_max`, `part_kind_id`, `insert_type_id`, `quality_min`, `quality_max`) VALUES (3,15408,'base',0,0,'',1,0,0,9,0,0,0);
 INSERT INTO `ap_material` (`profession_id`, `entry`, `role`, `stat_type`, `stat_value`, `name_ru`, `enabled`, `ilvl_min`, `ilvl_max`, `part_kind_id`, `insert_type_id`, `quality_min`, `quality_max`) VALUES (3,15409,'base',0,0,'',1,0,0,11,0,0,0);
+INSERT INTO `ap_material` (`profession_id`, `entry`, `role`, `stat_type`, `stat_value`, `name_ru`, `enabled`, `ilvl_min`, `ilvl_max`, `part_kind_id`, `insert_type_id`, `quality_min`, `quality_max`) VALUES (3,17012,'base',0,0,'',1,0,0,12,0,0,0);
 INSERT INTO `ap_material` (`profession_id`, `entry`, `role`, `stat_type`, `stat_value`, `name_ru`, `enabled`, `ilvl_min`, `ilvl_max`, `part_kind_id`, `insert_type_id`, `quality_min`, `quality_max`) VALUES (3,18567,'catalyst',0,0,'',1,51,90,0,0,0,0);
 INSERT INTO `ap_material` (`profession_id`, `entry`, `role`, `stat_type`, `stat_value`, `name_ru`, `enabled`, `ilvl_min`, `ilvl_max`, `part_kind_id`, `insert_type_id`, `quality_min`, `quality_max`) VALUES (3,180482,'catalyst',0,0,'',1,36,50,0,0,0,0);
 INSERT INTO `ap_material` (`profession_id`, `entry`, `role`, `stat_type`, `stat_value`, `name_ru`, `enabled`, `ilvl_min`, `ilvl_max`, `part_kind_id`, `insert_type_id`, `quality_min`, `quality_max`) VALUES (3,185000,'insert',5,2,'',1,21,35,0,1,1,3);
@@ -930,6 +939,20 @@ INSERT INTO `ap_recipe` (`id`, `type_id`, `name_ru`, `req_skill`, `teach_item`, 
 INSERT INTO `ap_recipe` (`id`, `type_id`, `name_ru`, `req_skill`, `teach_item`, `quality_min`, `quality_max`, `enabled`, `acquire`, `slots_enabled`) VALUES (134468,31,'Обработанная тяжелая шкура',100,190249,1,1,1,'forge',0);
 INSERT INTO `ap_recipe` (`id`, `type_id`, `name_ru`, `req_skill`, `teach_item`, `quality_min`, `quality_max`, `enabled`, `acquire`, `slots_enabled`) VALUES (134469,31,'Обработанная плотная шкура',125,190250,1,1,1,'forge',0);
 INSERT INTO `ap_recipe` (`id`, `type_id`, `name_ru`, `req_skill`, `teach_item`, `quality_min`, `quality_max`, `enabled`, `acquire`, `slots_enabled`) VALUES (134470,31,'Обработанная грубая шкура',150,190251,1,1,1,'forge',0);
+INSERT INTO `ap_recipe` (`id`, `type_id`, `name_ru`, `req_skill`, `teach_item`, `quality_min`, `quality_max`, `enabled`, `acquire`, `slots_enabled`) VALUES (134471,32,'Комплект легкой брони',0,190252,1,1,1,'forge',0);
+INSERT INTO `ap_recipe` (`id`, `type_id`, `name_ru`, `req_skill`, `teach_item`, `quality_min`, `quality_max`, `enabled`, `acquire`, `slots_enabled`) VALUES (134472,32,'Накладки из жесткой кожи',50,190253,1,1,1,'forge',0);
+INSERT INTO `ap_recipe` (`id`, `type_id`, `name_ru`, `req_skill`, `teach_item`, `quality_min`, `quality_max`, `enabled`, `acquire`, `slots_enabled`) VALUES (134473,32,'Накладки из толстой кожи',100,190254,1,1,1,'forge',0);
+INSERT INTO `ap_recipe` (`id`, `type_id`, `name_ru`, `req_skill`, `teach_item`, `quality_min`, `quality_max`, `enabled`, `acquire`, `slots_enabled`) VALUES (134474,32,'Накладки из толстой кожи',125,190255,1,1,1,'forge',0);
+INSERT INTO `ap_recipe` (`id`, `type_id`, `name_ru`, `req_skill`, `teach_item`, `quality_min`, `quality_max`, `enabled`, `acquire`, `slots_enabled`) VALUES (134475,32,'Комплект грубой брони',150,190256,1,1,1,'forge',0);
+INSERT INTO `ap_recipe` (`id`, `type_id`, `name_ru`, `req_skill`, `teach_item`, `quality_min`, `quality_max`, `enabled`, `acquire`, `slots_enabled`) VALUES (134476,32,'Накладки из кожи недр',175,190257,3,3,1,'forge',0);
+INSERT INTO `ap_recipe` (`id`, `type_id`, `name_ru`, `req_skill`, `teach_item`, `quality_min`, `quality_max`, `enabled`, `acquire`, `slots_enabled`) VALUES (134477,32,'Колчан из тонкой кожи',0,190258,1,1,1,'forge',0);
+INSERT INTO `ap_recipe` (`id`, `type_id`, `name_ru`, `req_skill`, `teach_item`, `quality_min`, `quality_max`, `enabled`, `acquire`, `slots_enabled`) VALUES (134478,32,'Небольшой кожаный подсумок',0,190259,1,1,1,'forge',0);
+INSERT INTO `ap_recipe` (`id`, `type_id`, `name_ru`, `req_skill`, `teach_item`, `quality_min`, `quality_max`, `enabled`, `acquire`, `slots_enabled`) VALUES (134479,32,'Тяжелый колчан',100,190260,2,2,1,'forge',0);
+INSERT INTO `ap_recipe` (`id`, `type_id`, `name_ru`, `req_skill`, `teach_item`, `quality_min`, `quality_max`, `enabled`, `acquire`, `slots_enabled`) VALUES (134480,32,'Подсумок из толстой кожи',100,190261,2,2,1,'forge',0);
+INSERT INTO `ap_recipe` (`id`, `type_id`, `name_ru`, `req_skill`, `teach_item`, `quality_min`, `quality_max`, `enabled`, `acquire`, `slots_enabled`) VALUES (134481,32,'Колчан быстрой тетивы',150,190262,2,2,1,'forge',0);
+INSERT INTO `ap_recipe` (`id`, `type_id`, `name_ru`, `req_skill`, `teach_item`, `quality_min`, `quality_max`, `enabled`, `acquire`, `slots_enabled`) VALUES (134482,32,'Подсумок из плотной кожи',150,190263,2,2,1,'forge',0);
+INSERT INTO `ap_recipe` (`id`, `type_id`, `name_ru`, `req_skill`, `teach_item`, `quality_min`, `quality_max`, `enabled`, `acquire`, `slots_enabled`) VALUES (134483,32,'Сумка из шкуры кодо',25,190264,1,1,1,'forge',0);
+INSERT INTO `ap_recipe` (`id`, `type_id`, `name_ru`, `req_skill`, `teach_item`, `quality_min`, `quality_max`, `enabled`, `acquire`, `slots_enabled`) VALUES (134484,32,'Мяч из толстой кожи',100,190265,1,1,1,'forge',0);
 INSERT INTO `ap_recipe` (`id`, `type_id`, `name_ru`, `req_skill`, `teach_item`, `quality_min`, `quality_max`, `enabled`, `acquire`, `slots_enabled`) VALUES (184133,1,'Медный меч',0,190000,1,2,1,'forge',1);
 INSERT INTO `ap_recipe` (`id`, `type_id`, `name_ru`, `req_skill`, `teach_item`, `quality_min`, `quality_max`, `enabled`, `acquire`, `slots_enabled`) VALUES (184134,1,'Бронзовый короткий меч',50,190011,1,2,1,'forge',1);
 INSERT INTO `ap_recipe` (`id`, `type_id`, `name_ru`, `req_skill`, `teach_item`, `quality_min`, `quality_max`, `enabled`, `acquire`, `slots_enabled`) VALUES (184135,1,'Медный короткий меч',25,190012,1,2,1,'forge',1);
@@ -1854,6 +1877,35 @@ INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VA
 INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134469,3,8150,1);
 INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134470,2,8171,1);
 INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134470,3,15409,1);
+INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134471,1,2318,1);
+INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134472,1,2319,4);
+INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134472,2,2320,1);
+INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134473,1,4234,5);
+INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134473,2,2321,1);
+INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134474,1,4304,5);
+INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134474,2,4291,1);
+INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134475,1,8170,5);
+INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134476,2,14341,2);
+INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134476,4,17012,3);
+INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134477,1,2318,4);
+INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134477,2,2320,2);
+INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134478,1,2318,3);
+INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134478,2,2320,4);
+INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134479,1,4234,8);
+INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134479,2,2321,2);
+INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134480,1,4234,7);
+INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134480,2,2321,3);
+INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134481,1,4304,12);
+INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134481,2,4291,4);
+INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134481,3,8172,1);
+INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134482,1,4304,10);
+INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134482,2,4291,6);
+INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134482,3,8172,1);
+INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134483,1,2318,4);
+INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134483,2,2320,1);
+INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134483,4,5082,3);
+INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134484,1,4234,2);
+INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (134484,2,2321,1);
 INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (184133,2,4470,1);
 INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (184133,3,2840,2);
 INSERT INTO `ap_recipe_item` (`recipe_id`, `part_idx`, `item_entry`, `count`) VALUES (184133,4,2840,4);
@@ -2918,6 +2970,20 @@ INSERT INTO `ap_recipe_result` (`recipe_id`, `quality`, `result_entry`, `pool_lo
 INSERT INTO `ap_recipe_result` (`recipe_id`, `quality`, `result_entry`, `pool_lo`, `pool_hi`) VALUES (134468,1,4236,4104416,4106463);
 INSERT INTO `ap_recipe_result` (`recipe_id`, `quality`, `result_entry`, `pool_lo`, `pool_hi`) VALUES (134469,1,8172,4106464,4108511);
 INSERT INTO `ap_recipe_result` (`recipe_id`, `quality`, `result_entry`, `pool_lo`, `pool_hi`) VALUES (134470,1,15407,4108512,4110559);
+INSERT INTO `ap_recipe_result` (`recipe_id`, `quality`, `result_entry`, `pool_lo`, `pool_hi`) VALUES (134471,1,2304,4110560,4112607);
+INSERT INTO `ap_recipe_result` (`recipe_id`, `quality`, `result_entry`, `pool_lo`, `pool_hi`) VALUES (134472,1,2313,4112608,4114655);
+INSERT INTO `ap_recipe_result` (`recipe_id`, `quality`, `result_entry`, `pool_lo`, `pool_hi`) VALUES (134473,1,4265,4114656,4116703);
+INSERT INTO `ap_recipe_result` (`recipe_id`, `quality`, `result_entry`, `pool_lo`, `pool_hi`) VALUES (134474,1,8173,4116704,4118751);
+INSERT INTO `ap_recipe_result` (`recipe_id`, `quality`, `result_entry`, `pool_lo`, `pool_hi`) VALUES (134475,1,15564,4118752,4120799);
+INSERT INTO `ap_recipe_result` (`recipe_id`, `quality`, `result_entry`, `pool_lo`, `pool_hi`) VALUES (134476,3,18251,4120800,4122847);
+INSERT INTO `ap_recipe_result` (`recipe_id`, `quality`, `result_entry`, `pool_lo`, `pool_hi`) VALUES (134477,1,7278,4122848,4124895);
+INSERT INTO `ap_recipe_result` (`recipe_id`, `quality`, `result_entry`, `pool_lo`, `pool_hi`) VALUES (134478,1,7279,4124896,4126943);
+INSERT INTO `ap_recipe_result` (`recipe_id`, `quality`, `result_entry`, `pool_lo`, `pool_hi`) VALUES (134479,2,7371,4126944,4128991);
+INSERT INTO `ap_recipe_result` (`recipe_id`, `quality`, `result_entry`, `pool_lo`, `pool_hi`) VALUES (134480,2,7372,4128992,4131039);
+INSERT INTO `ap_recipe_result` (`recipe_id`, `quality`, `result_entry`, `pool_lo`, `pool_hi`) VALUES (134481,2,8217,4131040,4133087);
+INSERT INTO `ap_recipe_result` (`recipe_id`, `quality`, `result_entry`, `pool_lo`, `pool_hi`) VALUES (134482,2,8218,4133088,4135135);
+INSERT INTO `ap_recipe_result` (`recipe_id`, `quality`, `result_entry`, `pool_lo`, `pool_hi`) VALUES (134483,1,5081,4135136,4137183);
+INSERT INTO `ap_recipe_result` (`recipe_id`, `quality`, `result_entry`, `pool_lo`, `pool_hi`) VALUES (134484,1,18662,4137184,4139231);
 INSERT INTO `ap_recipe_result` (`recipe_id`, `quality`, `result_entry`, `pool_lo`, `pool_hi`) VALUES (184133,1,120000,1100000,1102047);
 INSERT INTO `ap_recipe_result` (`recipe_id`, `quality`, `result_entry`, `pool_lo`, `pool_hi`) VALUES (184133,2,120001,1102048,1104095);
 INSERT INTO `ap_recipe_result` (`recipe_id`, `quality`, `result_entry`, `pool_lo`, `pool_hi`) VALUES (184134,1,120004,1104096,1106143);
