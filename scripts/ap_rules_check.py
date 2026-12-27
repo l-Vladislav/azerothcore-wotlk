@@ -41,7 +41,7 @@ MULT = {
     'Шлем': 3,
 }
 NO_SOCKETS = ('Инструменты', 'Выделка', 'Кожаные изделия', 'Кузнечные изделия', 'Тканевые изделия',
-              'Плавка', 'Прядение')
+              'Плавка', 'Прядение', 'Субстанции')
 ARMOR = ('Щит', 'Наручи', 'Плащ', 'Наплечники', 'Пояс', 'Сапоги', 'Перчатки', 'Нагрудник', 'Поножи', 'Шлем')
 TWO_HANDED = ('Двуручный меч', 'Двуручный топор', 'Двуручный молот')
 METAL = 1
@@ -591,10 +591,17 @@ def check_book(rep, items, prof, book, product, where):
         return
     if b['Quality'] != product['Quality']:
         rep.add('9.2', prof, product['entry'], f"{where}: книга {b['Quality']}, изделие {product['Quality']}")
-    price = max(1, product['SellPrice'] // 4)
+    # Рецепт субстанции учит обоим направлениям, цена - по первому: их покупают, но не продают.
+    if book in ESSENCE_BOOKS:
+        price = ESSENCE_BOOKS[book]
+    else:
+        price = max(1, product['SellPrice'] // 4)
     if b['SellPrice'] != price:
         rep.add('9.3', prof, product['entry'], f"{where}: {b['SellPrice']} вместо {price}")
 
+
+# Книга субстанции: цена продажи - 1/16 цены покупки большой субстанции (#388).
+ESSENCE_BOOKS = {190446: 150, 190447: 562, 190448: 1875, 190449: 3750, 190450: 7500, 190451: 7500, 190452: 7500}
 
 SLOT_CARD = {
     285: 'Шлем',
