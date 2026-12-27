@@ -60,7 +60,7 @@
 | Типы | Множитель |
 | --- | --- |
 | одноручное оружие | 1 |
-| щит, наручи | 1,5 |
+| щит, наручи, плащ | 1,5 |
 | двуручное оружие, древковое, наплечники, пояс, сапоги, перчатки | 2 |
 | нагрудник, поножи | 2,5 |
 | шлем | 3 |
@@ -169,7 +169,7 @@
 
 ```bash
 docker exec -i ac-admin-panel python - < scripts/ap_rules_check.py                                 # PTR
-docker exec -i ac-admin-panel python - --cards 285-295 298-301 317-344 < scripts/ap_rules_check.py # карточки
+docker exec -i ac-admin-panel python - --cards 285-295 298-301 317-344 349 < scripts/ap_rules_check.py # карточки
 docker exec -i ac-admin-panel python - --rule 6.1 --all < scripts/ap_rules_check.py                # одно правило
 docker exec -i ac-admin-panel python - --selftest < scripts/ap_rules_check.py                      # сами проверки
 ```
