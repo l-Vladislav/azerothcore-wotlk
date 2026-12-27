@@ -1112,7 +1112,7 @@ def selftest(d):
     table('9.3', 'SELECT i.*', book(SellPrice=0))
     r = Report()
     ptr_sketches(Broken('SELECT i.*', book(BuyPrice=1)), r)
-    result['9.3, чертеж Инженерного дела'] = {prof for prof, *_ in r.rows['9.3']} == {ENGINEER}
+    result['9.3, чертежи'] = {prof for prof, *_ in r.rows['9.3']} == {ENGINEER, ENCHANTER}
     result.update({rule: False for rule in TITLES if rule != '0' and rule not in result})
     bad = [rule for rule, ok in result.items() if not ok]
     print(
