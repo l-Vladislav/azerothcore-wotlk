@@ -631,6 +631,7 @@ LEATHER_CARD = {
 }
 LEATHER_DUNGEON = (341, 343)
 LEATHER_RAID = (342, 344)
+LEATHER_SET = (350,)
 SLOT_CARD.update({n: slot for n, (slot, _) in LEATHER_CARD.items()})
 RAID_CARDS += LEATHER_RAID
 DROP_CARDS = (293, 294, 300, 301) + LEATHER_DUNGEON + LEATHER_RAID
@@ -749,7 +750,7 @@ def card_sketches(d, rep, ids):
 
 
 def card_prof(d, card, type_name):
-    if card in LEATHER_CARD or card in LEATHER_DUNGEON + LEATHER_RAID:
+    if card in LEATHER_CARD or card in LEATHER_DUNGEON + LEATHER_RAID + LEATHER_SET:
         return LEATHERWORKER
     return next((1 for t in d.types.values() if t['name_ru'] == type_name and t['profession_id'] == 1), ARMORSMITH)
 
