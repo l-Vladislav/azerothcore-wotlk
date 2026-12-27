@@ -45,11 +45,14 @@ ARMOR = ('Щит', 'Наручи', 'Плащ', 'Наплечники', 'Пояс
 TWO_HANDED = ('Двуручный меч', 'Двуручный топор', 'Двуручный молот')
 METAL = 1
 LEATHER = 3
-ARMORSMITH, LEATHERWORKER = 2, 3
+CLOTH = 4
+ARMORSMITH, LEATHERWORKER, TAILOR = 2, 3, 4
 # Слитков на одноручную основу: медь, бронза, железо, сталь, мифрил, торий.
 INGOTS = {2840: (6, 8), 2841: (8, 10), 3575: (8,), 3859: (8,), 3860: (8,), 12359: (10,)}
 # Кожа Кожевничества: тонкая, жесткая, толстая, плотная, грубая.
 HIDES = {2318: (6, 8), 2319: (8,), 4234: (8,), 4304: (8,), 8170: (10,)}
+# Рулоны Портняжного дела: лен, шерсть, шелк, магическая и руническая ткань.
+BOLTS = (2996, 2997, 4305, 4339, 14048)
 CLASSIC = (60, 92, 23800)
 RAID_FLUX = 18567
 # Стихийный плавень: статы камней.
@@ -62,7 +65,7 @@ TITLES = {
     '1.2': 'качество основы',
     '1.3': 'основа добычи не для синего или эпического',
     '1.4': 'основа добычи вне подземелья и рейда',
-    '1.5': 'число слитков или кожи основы',
+    '1.5': 'число слитков, кожи или рулонов основы',
     '2.1': 'окно материала',
     '2.2': 'камень вне окна основы',
     '3.1': 'множитель типа',
@@ -201,6 +204,17 @@ def ingots_ok(slot, metal, count, grids=INGOTS):
     if slot in MULT and slot in ARMOR:
         return count in {math.ceil(n * MULT[slot] / 2) for n in grid}
     return count in grid
+
+
+def bolts_ok(slot, bolt, count, ilvl):
+    grid = 6 if ilvl <= 9 else 8 if ilvl <= 50 else 10
+    return bolt in BOLTS and slot in MULT and count == math.ceil(grid * MULT[slot] / 4)
+
+
+def main_ok(prof, slot, main, count, ilvl):
+    if prof == TAILOR:
+        return bolts_ok(slot, main, count, ilvl)
+    return ingots_ok(slot, main, count, HIDES if prof == LEATHERWORKER else INGOTS)
 
 
 def primary(o):
@@ -380,7 +394,8 @@ def ptr_sketches(d, rep):
         'JOIN ap_recipe r ON r.id = x.recipe_id '
         'JOIN ap_type_part p ON p.type_id = r.type_id AND p.idx = x.part_idx '
         'JOIN ap_item_type t ON t.id = r.type_id '
-        f'WHERE p.part_kind_id = IF(t.profession_id = {LEATHERWORKER}, {LEATHER}, {METAL}) '
+        f'WHERE p.part_kind_id = CASE t.profession_id WHEN {LEATHERWORKER} THEN {LEATHER} '
+        f'WHEN {TAILOR} THEN {CLOTH} ELSE {METAL} END '
         'ORDER BY x.recipe_id, x.part_idx'
     ):
         metal[r['recipe_id']].append((r['item_entry'], r['count']))
@@ -399,8 +414,7 @@ def ptr_sketches(d, rep):
             parts = metal[r['id']]
             main = parts[0][0] if parts else 0
             count = parts[0][1] if parts and t['name_ru'] in ARMOR else sum(n for e, n in parts if e == main)
-            grids = HIDES if t['profession_id'] == LEATHERWORKER else INGOTS
-            if not ingots_ok(t['name_ru'], main, count, grids):
+            if not main_ok(t['profession_id'], t['name_ru'], main, count, b):
                 rep.add('1.5', t['profession_id'], r['id'], f'{where}: материал {main} ×{count}')
             skill = next(v for top, v in SKILL if b <= top)
             if r['req_skill'] != skill:
@@ -632,9 +646,14 @@ LEATHER_CARD = {
 LEATHER_DUNGEON = (341, 343)
 LEATHER_RAID = (342, 344)
 LEATHER_SET = (350,)
+# Карточки Портняжного дела, номер: слот; None - слот стоит в колонке «Основа».
+TAILOR_CARD = {355: None}
+TAILOR_DUNGEON = ()
+TAILOR_RAID = ()
 SLOT_CARD.update({n: slot for n, (slot, _) in LEATHER_CARD.items()})
-RAID_CARDS += LEATHER_RAID
-DROP_CARDS = (293, 294, 300, 301) + LEATHER_DUNGEON + LEATHER_RAID
+SLOT_CARD.update(TAILOR_CARD)
+RAID_CARDS += LEATHER_RAID + TAILOR_RAID
+DROP_CARDS = (293, 294, 300, 301) + LEATHER_DUNGEON + LEATHER_RAID + TAILOR_DUNGEON + TAILOR_RAID
 STAT_RE = r'(ловкость|сила|интеллект|дух|выносливость)'
 
 
@@ -673,16 +692,19 @@ def card_sketches(d, rep, ids):
             elif not set(line) <= set('|- ') and 'Вставки' in hdr and 'Статы' in hdr:
                 rows.append((n, base, dict(zip(hdr, cells)), line))
             elif not set(line) <= set('|- ') and 'Навык' in hdr and n in SLOT_CARD:
-                c, slot = dict(zip(hdr, cells)), SLOT_CARD[n]
+                c = dict(zip(hdr, cells))
+                slot = SLOT_CARD[n] or c['Основа']
                 b, where = int(c['ilvl']), f"#{n} основа {c['Основа']}, ilvl {c['ilvl']}"
-                forge[card_prof(d, n, slot), slot, LEATHER_CARD.get(n, (slot, 0))[1]].add(b)
+                prof = card_prof(d, n, slot)
+                forge[prof, slot, LEATHER_CARD.get(n, (slot, 0))[1]].add(b)
                 skill = next(v for top, v in SKILL if b <= top)
                 if int(c['Навык']) != skill:
-                    rep.add('1.1', card_prof(d, n, slot), 0, f"{where}: навык {c['Навык']} вместо {skill}")
-                main = c.get('Кожа' if n in LEATHER_CARD else 'Металл') or c.get('Кайма', '')
+                    rep.add('1.1', prof, 0, f"{where}: навык {c['Навык']} вместо {skill}")
+                column = {LEATHERWORKER: 'Кожа', TAILOR: 'Ткань'}.get(prof, 'Металл')
+                main = c.get(column) or c.get('Кайма', '')
                 m = re.search(r'\((\d+)\) ×(\d+)', main)
-                if not m or not ingots_ok(slot, int(m[1]), int(m[2]), HIDES if n in LEATHER_CARD else INGOTS):
-                    rep.add('1.5', card_prof(d, n, slot), c['Основа'], f'{where}: {main}')
+                if not m or not main_ok(prof, slot, int(m[1]), int(m[2]), b):
+                    rep.add('1.5', prof, c['Основа'], f'{where}: {main}')
     ids_found = {int(m[1]) for *_, line in rows if (m := re.search(r'\((\d+)\)', line))}
     items = d.items(' UNION '.join(f'SELECT {e} e' for e in ids_found)) if ids_found else {}
     out = []
@@ -752,6 +774,8 @@ def card_sketches(d, rep, ids):
 def card_prof(d, card, type_name):
     if card in LEATHER_CARD or card in LEATHER_DUNGEON + LEATHER_RAID + LEATHER_SET:
         return LEATHERWORKER
+    if card in TAILOR_CARD or card in TAILOR_DUNGEON + TAILOR_RAID:
+        return TAILOR
     return next((1 for t in d.types.values() if t['name_ru'] == type_name and t['profession_id'] == 1), ARMORSMITH)
 
 
@@ -852,6 +876,21 @@ def selftest(d):
         lambda rows: [x.update(map=0) for x in rows if 'map' in x],
     )
     table('1.5', 'x.part_idx', every(count=1))
+    good = (('Шлем', 30, 6), ('Нагрудник', 51, 7), ('Наручи', 9, 3), ('Плащ', 5, 3), ('Пояс', 10, 4), ('Пояс', 50, 4))
+    result['1.5, рулоны'] = all(
+        bolts_ok(slot, 2996, n, ilvl) and not any(bolts_ok(slot, 2996, n + x, ilvl) for x in (-1, 1))
+        for slot, ilvl, n in good
+    ) and not bolts_ok('Шлем', 2318, 6, 30)
+    cloak = {t['profession_id']: t['id'] for t in d.types.values() if t['name_ru'] == 'Плащ'}
+
+    def retype(rows):
+        for x in rows:
+            if x['type_id'] == cloak[LEATHERWORKER]:
+                x['type_id'] = cloak[TAILOR]
+
+    r = Report()
+    ptr_sketches(Broken('FROM ap_recipe WHERE', retype), r)
+    result['1.5, основа Портного с кожей'] = any(prof == TAILOR for prof, *_ in r.rows['1.5'])
     table('2.1', 'SELECT * FROM ap_material', every(ilvl_max=35))
     table('3.1', 'SELECT * FROM ap_item_type', every(insert_mult=4))
     table('5.1', 'npc_vendor', lambda rows: rows.append({'item': game.entry}))
