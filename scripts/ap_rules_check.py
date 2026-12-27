@@ -67,6 +67,8 @@ INGOTS = {2840: (6, 8), 2841: (8, 10), 3575: (8,), 3859: (8,), 3860: (8,), 12359
 # Кожа Кожевничества: тонкая, жесткая, толстая, плотная, грубая.
 HIDES = {2318: (6, 8), 2319: (8,), 4234: (8,), 4304: (8,), 8170: (10,)}
 # Рулоны Портняжного дела: лен, шерсть, шелк, магическая и руническая ткань.
+# Наименьшая цена покупки чертежа Инженерного дела по навыку рецепта, меди.
+BLUEPRINT_MIN = {0: 5, 25: 50, 50: 150, 75: 250, 100: 500, 125: 1250, 150: 2500, 175: 3500}
 BOLTS = (2996, 2997, 4305, 4339, 14048)
 CLASSIC = (60, 92, 23800)
 RAID_FLUX = 18567
@@ -391,8 +393,10 @@ def ptr_sketches(d, rep):
     recipes = {r['id']: r for r in d.q('SELECT * FROM ap_recipe WHERE enabled = 1')}
     synergies = d.q('SELECT * FROM ap_synergy WHERE enabled = 1')
     results = collections.defaultdict(list)
-    for r in d.q('SELECT recipe_id, result_entry FROM ap_recipe_result'):
+    output = {}
+    for r in d.q('SELECT recipe_id, result_entry, count FROM ap_recipe_result'):
         results[r['recipe_id']].append(r['result_entry'])
+        output[r['recipe_id']] = r['count']
     items = d.items(
         'SELECT result_entry e FROM ap_synergy UNION SELECT result_entry FROM ap_recipe_result '
         'UNION SELECT teach_item FROM ap_synergy UNION SELECT teach_item FROM ap_recipe'
@@ -472,7 +476,10 @@ def ptr_sketches(d, rep):
             if (r['quality_min'], r['quality_max']) != quality:
                 rep.add('1.2', t['profession_id'], r['id'], f"{where}: {r['quality_min']}-{r['quality_max']}")
         cheapest = min(res, key=lambda o: o['Quality'])
-        check_book(rep, items, t['profession_id'], r['teach_item'], cheapest, where)
+        price = None
+        if t['profession_id'] == ENGINEER:
+            price = max(BLUEPRINT_MIN.get(r['req_skill'], 0), cheapest['SellPrice'] * output[r['id']])
+        check_book(rep, items, t['profession_id'], r['teach_item'], cheapest, where, price)
 
     out, books = [], collections.defaultdict(set)
     for s in synergies:
@@ -626,7 +633,7 @@ def check_sources(d, rep, recipes, results):
             )
 
 
-def check_book(rep, items, prof, book, product, where):
+def check_book(rep, items, prof, book, product, where, buy=None):
     b = items.get(book)
     if not b:
         rep.add('9.1', prof, product['entry'], where)
@@ -637,7 +644,9 @@ def check_book(rep, items, prof, book, product, where):
     if book in ESSENCE_BOOKS:
         price = ESSENCE_BOOKS[book]
     else:
-        price = max(1, product['SellPrice'] // 4)
+        price = max(1, (buy or product['SellPrice']) // 4)
+    if buy and b['BuyPrice'] != buy:
+        rep.add('9.3', prof, product['entry'], f"{where}: цена покупки {b['BuyPrice']} вместо {buy}")
     if b['SellPrice'] != price:
         rep.add('9.3', prof, product['entry'], f"{where}: {b['SellPrice']} вместо {price}")
 
@@ -1022,6 +1031,9 @@ def selftest(d):
     table('9.1', 'FROM ap_synergy WHERE', lambda rows: rows[0].update(teach_item=0))
     table('9.2', 'SELECT i.*', book(Quality=1))
     table('9.3', 'SELECT i.*', book(SellPrice=0))
+    r = Report()
+    ptr_sketches(Broken('SELECT i.*', book(BuyPrice=1)), r)
+    result['9.3, чертеж Инженерного дела'] = {prof for prof, *_ in r.rows['9.3']} == {ENGINEER}
     result.update({rule: False for rule in TITLES if rule != '0' and rule not in result})
     bad = [rule for rule, ok in result.items() if not ok]
     print(
