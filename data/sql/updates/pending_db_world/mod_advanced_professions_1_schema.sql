@@ -100,7 +100,7 @@ CREATE TABLE IF NOT EXISTS `ap_material` (
   `insert_type_id` int unsigned NOT NULL DEFAULT '0' COMMENT 'ap_insert_type.id для роли insert; 0 - не задан',
   `quality_min` tinyint unsigned NOT NULL DEFAULT '0' COMMENT 'Нижнее качество вещи-цели; 0 - границы нет',
   `quality_max` tinyint unsigned NOT NULL DEFAULT '0' COMMENT 'Верхнее качество вещи-цели; 0 - границы нет. Обе нули - строгое совпадение с качеством самого камня',
-  PRIMARY KEY (`profession_id`,`entry`)
+  PRIMARY KEY (`profession_id`,`role`,`entry`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE IF NOT EXISTS `ap_recipe` (
@@ -271,6 +271,14 @@ PREPARE stmt FROM @ddl;
 EXECUTE stmt;
 DEALLOCATE PREPARE stmt;
 
+-- Роль в ключе материала: предмет бывает у профессии и материалом ячейки, и вставкой
+SET @has := (SELECT COUNT(*) FROM information_schema.statistics
+    WHERE table_schema = DATABASE() AND table_name = 'ap_material' AND index_name = 'PRIMARY' AND column_name = 'role');
+SET @ddl := IF(@has = 0, 'ALTER TABLE `ap_material` DROP PRIMARY KEY, ADD PRIMARY KEY (`profession_id`, `role`, `entry`)', 'SELECT 1');
+PREPARE stmt FROM @ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
 -- Множитель величины вставки у типа
 SET @has := (SELECT COUNT(*) FROM information_schema.columns
     WHERE table_schema = DATABASE() AND table_name = 'ap_item_type' AND column_name = 'insert_mult');
@@ -294,10 +302,10 @@ PREPARE stmt FROM @ddl;
 EXECUTE stmt;
 DEALLOCATE PREPARE stmt;
 
--- Количество изделия у рецепта станка
+-- Количество изделия у рецепта
 SET @has := (SELECT COUNT(*) FROM information_schema.columns
     WHERE table_schema = DATABASE() AND table_name = 'ap_recipe_result' AND column_name = 'count');
-SET @ddl := IF(@has = 0, 'ALTER TABLE `ap_recipe_result` ADD COLUMN `count` tinyint unsigned NOT NULL DEFAULT ''1'' COMMENT ''Сколько штук изделия выходит за одну работу; больше одной - только у рецептов станков'' AFTER `pool_hi`', 'SELECT 1');
+SET @ddl := IF(@has = 0, 'ALTER TABLE `ap_recipe_result` ADD COLUMN `count` tinyint unsigned NOT NULL DEFAULT ''1'' COMMENT ''Сколько штук изделия выходит за одну работу'' AFTER `pool_hi`', 'SELECT 1');
 PREPARE stmt FROM @ddl;
 EXECUTE stmt;
 DEALLOCATE PREPARE stmt;
