@@ -164,6 +164,3 @@ INSERT INTO `npc_vendor` (`entry`, `slot`, `item`, `maxcount`, `incrtime`, `Exte
 (28693, 0, 190452, 0, 0, 0, 0), -- Нордскол: космическая
 (33583, 0, 190451, 0, 0, 0, 0), -- Нордскол: планарная
 (33583, 0, 190452, 0, 0, 0, 0); -- Нордскол: космическая
-
--- Разбор у горна, прядильного станка и дубильной рамы.
-UPDATE `ap_profession` SET `screens` = `screens` | 16 WHERE `code` IN ('smelting', 'spinning', 'tanning');
