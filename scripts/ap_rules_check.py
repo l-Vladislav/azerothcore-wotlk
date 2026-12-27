@@ -39,15 +39,29 @@ MULT = {
     'Нагрудник': 2.5,
     'Поножи': 2.5,
     'Шлем': 3,
+    'Ружье': 1,
+    'Лук': 1,
+    'Арбалет': 1,
+    'Очки': 3,
 }
 NO_SOCKETS = ('Инструменты', 'Выделка', 'Кожаные изделия', 'Кузнечные изделия', 'Тканевые изделия',
-              'Плавка', 'Прядение', 'Субстанции')
+              'Плавка', 'Прядение', 'Субстанции', 'Инженерные детали', 'Патроны и взрывчатка', 'Устройства',
+              'Питомцы и фейерверки', 'Прицелы и аксессуары')
 ARMOR = ('Щит', 'Наручи', 'Плащ', 'Наплечники', 'Пояс', 'Сапоги', 'Перчатки', 'Нагрудник', 'Поножи', 'Шлем')
 TWO_HANDED = ('Двуручный меч', 'Двуручный топор', 'Двуручный молот')
 METAL = 1
 LEATHER = 3
 CLOTH = 4
-ARMORSMITH, LEATHERWORKER, TAILOR = 2, 3, 4
+ARMORSMITH, LEATHERWORKER, TAILOR, ENGINEER = 2, 3, 4, 9
+WOOD = 4470
+# Слитков в инженерной детали.
+PART_INGOTS = {4359: 1, 4361: 2, 4363: 3, 4371: 2, 4375: 2, 4387: 2, 4389: 2, 10558: 1, 10559: 3, 10560: 1, 10561: 3,
+               15994: 3, 16000: 6}
+# Слитков на одноручную основу Инженерного дела: верхний ilvl, допустимое число.
+ENGINEER_GRID = ((5, (6,)), (10, (6, 7, 8)), (22, (8, 9, 10)), (50, (8,)), (999, (9, 10)))
+# Инженерные детали на месте катализатора (6.7): окно ilvl и предметы игрового инженерного дела.
+PART_CATALYSTS = {4389: ('Гирохронатом', 36, 50), 10560: ('Нестабильное пусковое устройство', 36, 50)}
+ENGINEER_ITEMS = (7189, 10518, 10721, 10724)
 # Слитков на одноручную основу: медь, бронза, железо, сталь, мифрил, торий.
 INGOTS = {2840: (6, 8), 2841: (8, 10), 3575: (8,), 3859: (8,), 3860: (8,), 12359: (10,)}
 # Кожа Кожевничества: тонкая, жесткая, толстая, плотная, грубая.
@@ -84,6 +98,7 @@ TITLES = {
     '6.4': 'катализатор вне окна основы',
     '6.5': 'рейдовый эскиз без «Плавня стихий»',
     '6.6': 'синий только с эффектом без стихийного плавня',
+    '6.7': 'инженерная деталь в эскизе не инженерного предмета',
     '7.1': 'повтор набора',
     '7.2': 'предмет с катализатором не сильнее двойника',
     '8.1': 'не три эскиза на оригинал',
@@ -116,6 +131,7 @@ EXCEPTIONS = {
     ('5.6', 30073): '#267, эскиз заведён до решения об охвате',
     ('5.6', 33791): '#267, эскиз заведён до решения об охвате',
     ('5.3', 12779): '#180, зелёный предмет с тремя вставками',
+    ('8.1', 15288): '#396, в игре один действующий суффикс',
     ('8.1', 13254): '#299, в игре два варианта свойств',
     ('8.1', 20652): '#355, эскиз на каждый вариант свойств',
     ('8.1', 20653): '#295, эскиз на каждый вариант свойств',
@@ -179,6 +195,9 @@ class Data:
             for n in (m['name_ru'], names.get(m['entry'])):
                 if n:
                     self.by_name[norm(n)] = m['entry']
+        for entry, row in PART_CATALYSTS.items():
+            self.cat.setdefault(entry, row)
+            self.by_name.setdefault(norm(row[0]), entry)
 
     def q(self, sql, args=None):
         with self.con.cursor() as cur:
@@ -222,6 +241,21 @@ def main_ok(prof, slot, main, count, ilvl):
     if prof == TAILOR:
         return bolts_ok(slot, main, count, ilvl)
     return ingots_ok(slot, main, count, HIDES if prof == LEATHERWORKER else INGOTS)
+
+
+def engineer_ok(slot, parts, ilvl):
+    """parts - пары (предмет, число) всех ячеек основы."""
+    grid = next(g for top, g in ENGINEER_GRID if ilvl <= top)
+    metal = sum(PART_INGOTS.get(e, 1 if e in INGOTS else 0) * n for e, n in parts)
+    wood = sum(n for e, n in parts if e == WOOD)
+    hide = sum(n for e, n in parts if e in HIDES)
+    if slot == 'Лук':
+        return wood == metal and wood + metal in grid
+    if slot == 'Очки':
+        return hide > 0 and metal > 0 and metal + hide in range(
+            math.ceil(min(grid) * MULT[slot] / 2), math.ceil(max(grid) * MULT[slot] / 2) + 1
+        )
+    return metal in grid
 
 
 def primary(o):
@@ -294,6 +328,9 @@ def check_sketches(d, rep, sketches, forge=None):
         over = {k: s.stats[k] - total[k] for k in set(s.stats) | set(total)}
         excess = sum(v for v in over.values() if v > 0)
         have = tier(d.cat[s.cat][0]) if s.cat else 0
+        part = s.cat in PART_CATALYSTS
+        if part and s.entry not in ENGINEER_ITEMS:
+            bad('6.7', d.cat[s.cat][0])
         if not s.effect:
             if min(over.values(), default=0) < 0:
                 bad('5.4', f'статы {dict(s.stats)}, вставки {dict(total)}')
@@ -307,7 +344,7 @@ def check_sketches(d, rep, sketches, forge=None):
                 need = 2
             if s.drop and need == 1:
                 need = 0
-            if have < need:
+            if have < need and not part:
                 bad('6.1', f'превышение {excess}, ступень {have} вместо {need}')
         if s.quality >= 3 and not s.drop and not s.cat:
             bad('6.3', 'катализатора нет')
@@ -321,7 +358,8 @@ def check_sketches(d, rep, sketches, forge=None):
 
         pattern = tuple(sorted(s.gems))
         seen[s.base, pattern, s.cat].append(s)
-        twins[s.base, pattern].append((have, s))
+        if not part:
+            twins[s.base, pattern].append((have, s))
         if s.orig:
             per_orig[s.orig].append(s)
 
@@ -402,7 +440,7 @@ def ptr_sketches(d, rep):
         'JOIN ap_type_part p ON p.type_id = r.type_id AND p.idx = x.part_idx '
         'JOIN ap_item_type t ON t.id = r.type_id '
         f'WHERE p.part_kind_id = CASE t.profession_id WHEN {LEATHERWORKER} THEN {LEATHER} '
-        f'WHEN {TAILOR} THEN {CLOTH} ELSE {METAL} END '
+        f'WHEN {TAILOR} THEN {CLOTH} WHEN {ENGINEER} THEN p.part_kind_id ELSE {METAL} END '
         'ORDER BY x.recipe_id, x.part_idx'
     ):
         metal[r['recipe_id']].append((r['item_entry'], r['count']))
@@ -421,7 +459,10 @@ def ptr_sketches(d, rep):
             parts = metal[r['id']]
             main = parts[0][0] if parts else 0
             count = parts[0][1] if parts and t['name_ru'] in ARMOR else sum(n for e, n in parts if e == main)
-            if not main_ok(t['profession_id'], t['name_ru'], main, count, b):
+            if t['profession_id'] == ENGINEER:
+                if not engineer_ok(t['name_ru'], parts, b):
+                    rep.add('1.5', ENGINEER, r['id'], f'{where}: {parts}')
+            elif not main_ok(t['profession_id'], t['name_ru'], main, count, b):
                 rep.add('1.5', t['profession_id'], r['id'], f'{where}: материал {main} ×{count}')
             skill = next(v for top, v in SKILL if b <= top)
             if r['req_skill'] != skill:
@@ -691,6 +732,12 @@ SLOT_CARD.update({n: slot for n, (slot, _) in LEATHER_CARD.items()})
 SLOT_CARD.update(TAILOR_CARD)
 RAID_CARDS += LEATHER_RAID + TAILOR_RAID
 DROP_CARDS = (293, 294, 300, 301) + LEATHER_DUNGEON + LEATHER_RAID + TAILOR_DUNGEON + TAILOR_RAID
+# Карточки Инженерного дела.
+ENGINEER_CARD = {395: 'Ружье', 396: 'Лук', 397: 'Арбалет', 400: 'Очки'}
+ENGINEER_DROP = (398,)
+ENGINEER_GOODS = (392, 393, 394)
+SLOT_CARD.update(ENGINEER_CARD)
+DROP_CARDS += ENGINEER_DROP
 STAT_RE = r'(ловкость|сила|интеллект|дух|выносливость)'
 
 
@@ -711,7 +758,7 @@ def card_sketches(d, rep, ids):
     ):
         t = d.types[r['type_id']]
         forge[t['profession_id'], t['name_ru'], armor(t['profession_id'], r)].add(r['l'])
-    rows = []
+    rows, goods = [], collections.defaultdict(list)
     for n in ids:
         base = hdr = None
         for line in board.get_card(n)['body'].split('\n'):
@@ -728,6 +775,13 @@ def card_sketches(d, rep, ids):
                 hdr = cells
             elif not set(line) <= set('|- ') and 'Вставки' in hdr and 'Статы' in hdr:
                 rows.append((n, base, dict(zip(hdr, cells)), line))
+            elif not set(line) <= set('|- ') and 'Навык' in hdr and n in ENGINEER_GOODS:
+                c = dict(zip(hdr, cells))
+                skill = next(v for top, v in SKILL if int(c['ilvl']) <= top)
+                if int(c['ilvl']) > 1 and int(c['Навык']) != skill:
+                    rep.add('1.1', ENGINEER, 0, f"#{n} {c['Изделие']}, ilvl {c['ilvl']}: {c['Навык']} вместо {skill}")
+                cset = frozenset(re.findall(r'\((\d+)\) ×(\d+)', line))
+                goods[n, cset].append(c['Изделие'])
             elif not set(line) <= set('|- ') and 'Навык' in hdr and n in SLOT_CARD:
                 c = dict(zip(hdr, cells))
                 slot = SLOT_CARD[n] or re.sub(r' \(.*\)$', '', c['Основа'])
@@ -737,19 +791,27 @@ def card_sketches(d, rep, ids):
                 skill = next(v for top, v in SKILL if b <= top)
                 if int(c['Навык']) != skill:
                     rep.add('1.1', prof, 0, f"{where}: навык {c['Навык']} вместо {skill}")
+                if prof == ENGINEER:
+                    parts = [(int(e), int(k)) for e, k in re.findall(r'\((\d+)\) ×(\d+)', line)]
+                    if not engineer_ok(slot, parts, b):
+                        rep.add('1.5', prof, c['Основа'], f'{where}: {parts}')
+                    continue
                 column = {LEATHERWORKER: 'Кожа', TAILOR: 'Ткань'}.get(prof, 'Металл')
                 main = c.get(column) or c.get('Кайма', '')
                 m = re.search(r'\((\d+)\) ×(\d+)', main)
                 if not m or not main_ok(prof, slot, int(m[1]), int(m[2]), b):
                     rep.add('1.5', prof, c['Основа'], f'{where}: {main}')
+    for (n, _), names in goods.items():
+        if len(names) > 1:
+            rep.add('7.1', ENGINEER, 0, f"#{n}: {' = '.join(names)}")
     ids_found = {int(m[1]) for *_, line in rows if (m := re.search(r'\((\d+)\)', line))}
     items = d.items(' UNION '.join(f'SELECT {e} e' for e in ids_found)) if ids_found else {}
     out = []
     for n, base, c, line in rows:
         try:
-            entry = int(re.search(r'\((\d+)\)', line)[1])
+            entry, found = int(re.search(r'\((\d+)\)', line)[1]), None
             o, drop = items[entry], n in DROP_CARDS
-            slot = SLOT_CARD.get(n) or c.get('Слот')
+            slot = SLOT_CARD.get(n) or c.get('Слот') or c.get('Тип')
             if drop:
                 key, ilvl = ('добыча', entry), int(c['ilvl'])
             elif 'Основа, ilvl' in c:
@@ -780,7 +842,7 @@ def card_sketches(d, rep, ids):
             name = re.sub(r'\s*\(\d+\)$', '', copy or '').replace('копия ', '').strip('«» ') or o.get('ru') or o['name']
             random = o['RandomProperty'] or o['RandomSuffix']
             rest = re.sub(STAT_RE + r' \+\d+', '', c['Статы']).strip(' ,-')
-            prof = card_prof(d, n, slot)
+            prof = d.types[found['type_id']]['profession_id'] if found else card_prof(d, n, slot)
             out.append(
                 Sketch(
                     f'#{n}',
@@ -792,7 +854,7 @@ def card_sketches(d, rep, ids):
                     slot,
                     prof,
                     drop,
-                    n in RAID_CARDS,
+                    n in RAID_CARDS or c.get('Где') == 'рейд',
                     o['Quality'],
                     o['ItemLevel'],
                     gems,
@@ -813,6 +875,8 @@ def card_prof(d, card, type_name):
         return LEATHERWORKER
     if card in TAILOR_CARD or card in TAILOR_DUNGEON + TAILOR_RAID:
         return TAILOR
+    if card in ENGINEER_CARD or card in ENGINEER_DROP:
+        return ENGINEER
     return next((1 for t in d.types.values() if t['name_ru'] == type_name and t['profession_id'] == 1), ARMORSMITH)
 
 
@@ -869,6 +933,12 @@ def selftest(d):
     r = Report()
     check_sketches(d, r, [flux._replace(cat=185004)])
     result['6.6, исправный эскиз'] = not any(r.rows.values())
+    r = Report()
+    boots = base._replace(entry=7189, stats=power(20), ilvl=40, item_ilvl=45, cat=10560)
+    check_sketches(d, r, [boots])
+    result['6.7, исправный эскиз'] = not any(r.rows[x] for x in ('6.1', '6.3', '6.4', '6.7'))
+    sketch('6.7', base._replace(cat=10560))
+    sketch('6.4', boots._replace(ilvl=30))
     sketch('7.1', base, base)
     sketch('7.2', base, base._replace(cat=3486))
     sketch('8.1', base._replace(orig=(1, 'оригинал')))
@@ -918,6 +988,16 @@ def selftest(d):
         bolts_ok(slot, 2996, n, ilvl) and not any(bolts_ok(slot, 2996, n + x, ilvl) for x in (-1, 1))
         for slot, ilvl, n in good
     ) and not bolts_ok('Шлем', 2318, 6, 30)
+    good = (
+        ('Ружье', 5, ((4361, 2), (4359, 2), (4399, 1))),
+        ('Лук', 36, ((4470, 4), (4291, 1), (3859, 4))),
+        ('Арбалет', 51, ((4400, 1), (12359, 7), (15994, 1), (14341, 1))),
+        ('Очки', 40, ((10561, 1), (10558, 3), (4234, 6))),
+    )
+    result['1.5, Инженерное дело'] = all(
+        engineer_ok(slot, parts, ilvl) and not engineer_ok(slot, [(e, 1) for e, _ in parts], ilvl)
+        for slot, ilvl, parts in good
+    )
     cloak = {t['profession_id']: t['id'] for t in d.types.values() if t['name_ru'] == 'Плащ'}
 
     def retype(rows):
