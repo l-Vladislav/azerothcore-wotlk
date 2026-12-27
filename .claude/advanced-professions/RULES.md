@@ -39,6 +39,8 @@
   щиты - сетка × множитель / 2 с округлением вверх.
   У Кожевничества считается кожа: тонкая 6-8, жесткая, толстая и плотная 8,
   грубая 10 - по той же формуле.
+  У Портняжного дела считаются рулоны ткани: до ilvl 9 - 6, 10-50 - 8,
+  с 51 - 10; количество - сетка × множитель / 4 с округлением вверх.
 
 ## 2. Окна камней
 
@@ -169,7 +171,7 @@
 
 ```bash
 docker exec -i ac-admin-panel python - < scripts/ap_rules_check.py                                 # PTR
-docker exec -i ac-admin-panel python - --cards 285-295 298-301 317-344 349 350 < scripts/ap_rules_check.py # карточки
+docker exec -i ac-admin-panel python - --cards 285-295 298-301 317-344 349 350 355 < scripts/ap_rules_check.py # карточки
 docker exec -i ac-admin-panel python - --rule 6.1 --all < scripts/ap_rules_check.py                # одно правило
 docker exec -i ac-admin-panel python - --selftest < scripts/ap_rules_check.py                      # сами проверки
 ```
