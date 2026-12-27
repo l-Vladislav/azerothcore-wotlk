@@ -92,3 +92,6 @@ INSERT INTO `smart_scripts` (`entryorguid`, `source_type`, `id`, `link`, `event_
 (11192, 0, 1, 0, 61, 0, 100, 0, 0, 0, 72, 0, 0, 7, 'Kilram - On Gossip Option 0 Selected - Close Gossip'),
 (11193, 0, 0, 1, 62, 0, 100, 0, 6091, 0, 134, 39097, 2, 7, 'Seril Scourgebane - On Gossip Option 0 Selected - Invoker Cast 39097'),
 (11193, 0, 1, 0, 61, 0, 100, 0, 0, 0, 72, 0, 0, 7, 'Seril Scourgebane - On Gossip Option 0 Selected - Close Gossip');
+
+-- Вводные задания специализаций алхимика не исключают друг друга.
+UPDATE `quest_template_addon` SET `ExclusiveGroup` = 0 WHERE `ID` IN (10905, 10906, 10907);
