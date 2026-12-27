@@ -139,6 +139,7 @@ INSERT INTO `npc_vendor` (`entry`, `slot`, `item`, `maxcount`, `incrtime`, `Exte
 
 -- Чертеж элементиевого слитка падает с Криксикса вместо игрового учебника.
 DELETE FROM `npc_vendor` WHERE `item` = 190439;
+DELETE FROM `conditions` WHERE `SourceTypeOrReferenceId` = 1 AND `SourceGroup` = 14401 AND `SourceEntry` = 44956 AND `ConditionTypeOrReference` = 7;
 DELETE FROM `creature_loot_template` WHERE `Entry` = 14401 AND `Item` IN (44956, 190439);
 INSERT INTO `creature_loot_template` (`Entry`, `Item`, `Reference`, `Chance`, `QuestRequired`, `LootMode`, `GroupId`, `MinCount`, `MaxCount`, `Comment`) VALUES
 (14401, 190439, 0, 100, 0, 1, 0, 1, 1, 'Master Elemental Shaper Krixix - Recipe: Elementium Bar');
