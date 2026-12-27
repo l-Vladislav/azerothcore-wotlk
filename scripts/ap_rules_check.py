@@ -39,7 +39,7 @@ MULT = {
     'Поножи': 2.5,
     'Шлем': 3,
 }
-TOOLS = 'Инструменты'
+NO_SOCKETS = ('Инструменты', 'Выделка')
 ARMOR = ('Щит', 'Наручи', 'Наплечники', 'Пояс', 'Сапоги', 'Перчатки', 'Нагрудник', 'Поножи', 'Шлем')
 TWO_HANDED = ('Двуручный меч', 'Двуручный топор', 'Двуручный молот')
 METAL = 1
@@ -370,7 +370,7 @@ def ptr_sketches(d, rep):
                 f"+{m['stat_value']}: {m['ilvl_min']}-{m['ilvl_max']}",
             )
     for t in d.types.values():
-        if t['name_ru'] != TOOLS and float(t['insert_mult']) != MULT.get(t['name_ru']):
+        if t['name_ru'] not in NO_SOCKETS and float(t['insert_mult']) != MULT.get(t['name_ru']):
             rep.add('3.1', t['profession_id'], t['id'], f"{t['name_ru']}: {t['insert_mult']}")
 
     metal = collections.defaultdict(list)
@@ -393,7 +393,7 @@ def ptr_sketches(d, rep):
         where = f"основа {r['id']} «{r['name_ru']}», ilvl {b}"
         if r['acquire'] != 'forge':
             continue
-        if t['name_ru'] != TOOLS:
+        if t['name_ru'] not in NO_SOCKETS:
             forge[t['profession_id'], t['name_ru'], armor(t['profession_id'], res[0])].add(b)
             parts = metal[r['id']]
             main = parts[0][0] if parts else 0
