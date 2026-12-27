@@ -672,9 +672,13 @@ TAILOR_CARD = {
     374: 'Наручи',
     375: 'Перчатки',
     376: 'Нагрудник',
+    377: 'Плащ',
+    378: 'Плащ',
+    379: 'Плащ',
+    380: 'Плащ',
 }
-TAILOR_DUNGEON = ()
-TAILOR_RAID = ()
+TAILOR_DUNGEON = (381, 382)
+TAILOR_RAID = (383, 384)
 SLOT_CARD.update({n: slot for n, (slot, _) in LEATHER_CARD.items()})
 SLOT_CARD.update(TAILOR_CARD)
 RAID_CARDS += LEATHER_RAID + TAILOR_RAID
