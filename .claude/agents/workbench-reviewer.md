@@ -76,7 +76,7 @@ and `item_enchantment_template` from PTR. Any roll the game allows is valid, not
 Tables: `ap_recipe`, `ap_recipe_item`, `ap_recipe_result` (bases), `ap_synergy` (sketches:
 `pattern`, `catalyst_entry`, `teach_item`, `result_entry`), `ap_material`, `ap_item_type`,
 `item_template`, `item_template_locale`, `*_loot_template`, `spell_dbc`. A book's spell is
-`110000 + (book - 190000)`; a removed sketch's book has `spellid_2 = -1`.
+`book - 80000` (books 190000-199999 and 210000-219999); a removed sketch's book has `spellid_2 = -1`.
 
 ## Checks
 
