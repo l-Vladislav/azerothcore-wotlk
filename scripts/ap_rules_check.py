@@ -43,16 +43,24 @@ MULT = {
     'Лук': 1,
     'Арбалет': 1,
     'Очки': 3,
+    'Посох': 2,
+    'Жезл': 1,
+    'Сфера': 1,
 }
 NO_SOCKETS = ('Инструменты', 'Выделка', 'Кожаные изделия', 'Тканевые изделия',
               'Плавка', 'Прядение', 'Субстанции', 'Инженерные детали', 'Патроны и взрывчатка', 'Устройства',
-              'Питомцы и фейерверки', 'Прицелы и аксессуары')
+              'Питомцы и фейерверки', 'Прицелы и аксессуары', 'Масла')
 ARMOR = ('Щит', 'Наручи', 'Плащ', 'Наплечники', 'Пояс', 'Сапоги', 'Перчатки', 'Нагрудник', 'Поножи', 'Шлем')
 TWO_HANDED = ('Двуручный меч', 'Двуручный топор', 'Двуручный молот')
 METAL = 1
 LEATHER = 3
 CLOTH = 4
-ARMORSMITH, LEATHERWORKER, TAILOR, ENGINEER = 2, 3, 4, 9
+ARMORSMITH, LEATHERWORKER, TAILOR, ENGINEER, ENCHANTER = 2, 3, 4, 9, 6
+# Материалы Наложения чар: пыль, субстанции, осколки, древесина и ilvl основ, с которых они идут.
+DUST = {10940: (1, 25), 11083: (26, 35), 11137: (36, 45), 11176: (46, 50), 16204: (51, 99)}
+ESSENCE = (10938, 10939, 10998, 11082, 11134, 11135, 11174, 11175, 16202, 16203)
+SHARDS = (11177, 11178, 14343, 14344)
+ENCHANT_WOOD = (4470, 11291)
 WOOD = 4470
 # Слитков в инженерной детали.
 PART_INGOTS = {4359: 1, 4361: 2, 4363: 3, 4371: 2, 4375: 2, 4387: 2, 4389: 2, 10558: 1, 10559: 3, 10560: 1, 10561: 3,
@@ -134,6 +142,18 @@ EXCEPTIONS = {
     ('5.6', 30073): '#267, эскиз заведён до решения об охвате',
     ('5.6', 33791): '#267, эскиз заведён до решения об охвате',
     ('5.3', 12779): '#180, зелёный предмет с тремя вставками',
+    ('6.6', 19967): '#414, призываемый рейдовый босс, набор по 6.5',
+    ('5.6', 43515): '#409, предмет начертания, решение владельца',
+    ('5.6', 43654): '#409, предмет начертания, решение владельца',
+    ('5.6', 43655): '#409, предмет начертания, решение владельца',
+    ('5.6', 43656): '#409, предмет начертания, решение владельца',
+    ('5.6', 43657): '#409, предмет начертания, решение владельца',
+    ('5.6', 43660): '#409, предмет начертания, решение владельца',
+    ('5.6', 43661): '#409, предмет начертания, решение владельца',
+    ('5.6', 43663): '#409, предмет начертания, решение владельца',
+    ('5.6', 43664): '#409, предмет начертания, решение владельца',
+    ('5.6', 43666): '#409, предмет начертания, решение владельца',
+    ('5.6', 43667): '#409, предмет начертания, решение владельца',
     ('8.1', 15288): '#396, в игре один действующий суффикс',
     ('8.1', 13254): '#299, в игре два варианта свойств',
     ('8.1', 20652): '#355, эскиз на каждый вариант свойств',
@@ -259,6 +279,23 @@ def engineer_ok(slot, parts, ilvl):
             math.ceil(min(grid) * MULT[slot] / 2), math.ceil(max(grid) * MULT[slot] / 2) + 1
         )
     return metal in grid
+
+
+def enchanter_ok(slot, parts, ilvl):
+    """parts - пары (предмет, число) всех ячеек основы."""
+    two = slot == 'Посох'
+    grid = 2 if ilvl <= 9 else 3 if ilvl <= 35 else 4 if ilvl <= 50 else 5
+    total = lambda group: sum(n for e, n in parts if e in group)
+    dust = [e for e, _ in parts if e in DUST]
+    return (
+        len(dust) == 1
+        and DUST[dust[0]][0] <= ilvl <= DUST[dust[0]][1]
+        and total(DUST) == (math.ceil(grid * 1.5) if two else grid)
+        and total(ESSENCE) == (2 if two else 1)
+        and total(SHARDS) == (1 if ilvl >= 36 else 0)
+        and total(ENCHANT_WOOD) == 1
+        and total(HIDES) == (1 if two else 0)
+    )
 
 
 def primary(o):
@@ -445,7 +482,8 @@ def ptr_sketches(d, rep):
         'JOIN ap_type_part p ON p.type_id = r.type_id AND p.idx = x.part_idx '
         'JOIN ap_item_type t ON t.id = r.type_id '
         f'WHERE p.part_kind_id = CASE t.profession_id WHEN {LEATHERWORKER} THEN {LEATHER} '
-        f'WHEN {TAILOR} THEN {CLOTH} WHEN {ENGINEER} THEN p.part_kind_id ELSE {METAL} END '
+        f'WHEN {TAILOR} THEN {CLOTH} WHEN {ENGINEER} THEN p.part_kind_id '
+        f'WHEN {ENCHANTER} THEN p.part_kind_id ELSE {METAL} END '
         'ORDER BY x.recipe_id, x.part_idx'
     ):
         metal[r['recipe_id']].append((r['item_entry'], r['count']))
@@ -467,6 +505,9 @@ def ptr_sketches(d, rep):
             if t['profession_id'] == ENGINEER:
                 if not engineer_ok(t['name_ru'], parts, b):
                     rep.add('1.5', ENGINEER, r['id'], f'{where}: {parts}')
+            elif t['profession_id'] == ENCHANTER:
+                if not enchanter_ok(t['name_ru'], parts, b):
+                    rep.add('1.5', ENCHANTER, r['id'], f'{where}: {parts}')
             elif not main_ok(t['profession_id'], t['name_ru'], main, count, b):
                 rep.add('1.5', t['profession_id'], r['id'], f'{where}: материал {main} ×{count}')
             skill = next(v for top, v in SKILL if b <= top)
@@ -477,7 +518,7 @@ def ptr_sketches(d, rep):
                 rep.add('1.2', t['profession_id'], r['id'], f"{where}: {r['quality_min']}-{r['quality_max']}")
         cheapest = min(res, key=lambda o: o['Quality'])
         price = None
-        if t['profession_id'] == ENGINEER:
+        if t['profession_id'] in (ENGINEER, ENCHANTER):
             price = max(BLUEPRINT_MIN.get(r['req_skill'], 0), cheapest['SellPrice'] * output[r['id']])
         check_book(rep, items, t['profession_id'], r['teach_item'], cheapest, where, price)
 
@@ -566,10 +607,12 @@ def check_chances(d, rep, books):
         rows = collections.defaultdict(list)
         for r in d.q(
             f'SELECT Entry, Item, Reference, Chance FROM {table}_loot_template '
-            'WHERE Item BETWEEN 190000 AND 199999 OR Reference BETWEEN 1900000 AND 1999999'
+            'WHERE Item BETWEEN 190000 AND 199999 OR Reference BETWEEN 1900000 AND 1999999 '
+            'OR Item BETWEEN 210000 AND 219999 OR Reference BETWEEN 2100000 AND 2199999'
         ):
             book = r['Reference'] // 10 if r['Reference'] else r['Item']
-            if book in owner and not (table == 'reference' and 1900000 <= r['Entry'] <= 1999999):
+            own = 1900000 <= r['Entry'] <= 1999999 or 2100000 <= r['Entry'] <= 2199999
+            if book in owner and not (table == 'reference' and own):
                 rows[r['Entry'], owner[book]].append((book, float(r['Chance'])))
         for (entry, orig), group in rows.items():
             times = collections.Counter(b for b, _ in group)
@@ -746,8 +789,13 @@ DROP_CARDS = (293, 294, 300, 301) + LEATHER_DUNGEON + LEATHER_RAID + TAILOR_DUNG
 ENGINEER_CARD = {395: 'Ружье', 396: 'Лук', 397: 'Арбалет', 400: 'Очки'}
 ENGINEER_DROP = (398,)
 ENGINEER_GOODS = (392, 393, 394)
+# Карточки Наложения чар.
+ENCHANTER_CARD = {410: 'Посох', 411: 'Жезл', 412: 'Сфера', 413: 'Сфера'}
+ENCHANTER_DROP = (414,)
+ENCHANTER_GOODS = (415,)
 SLOT_CARD.update(ENGINEER_CARD)
-DROP_CARDS += ENGINEER_DROP
+SLOT_CARD.update(ENCHANTER_CARD)
+DROP_CARDS += ENGINEER_DROP + ENCHANTER_DROP
 STAT_RE = r'(ловкость|сила|интеллект|дух|выносливость)'
 
 
@@ -768,7 +816,7 @@ def card_sketches(d, rep, ids):
     ):
         t = d.types[r['type_id']]
         forge[t['profession_id'], t['name_ru'], armor(t['profession_id'], r)].add(r['l'])
-    rows, goods = [], collections.defaultdict(list)
+    rows, goods, bases_seen = [], collections.defaultdict(list), collections.defaultdict(list)
     for n in ids:
         base = hdr = None
         for line in board.get_card(n)['body'].split('\n'):
@@ -785,11 +833,12 @@ def card_sketches(d, rep, ids):
                 hdr = cells
             elif not set(line) <= set('|- ') and 'Вставки' in hdr and 'Статы' in hdr:
                 rows.append((n, base, dict(zip(hdr, cells)), line))
-            elif not set(line) <= set('|- ') and 'Навык' in hdr and n in ENGINEER_GOODS:
+            elif not set(line) <= set('|- ') and 'Навык' in hdr and n in ENGINEER_GOODS + ENCHANTER_GOODS:
                 c = dict(zip(hdr, cells))
+                prof = ENCHANTER if n in ENCHANTER_GOODS else ENGINEER
                 skill = next(v for top, v in SKILL if int(c['ilvl']) <= top)
                 if int(c['ilvl']) > 1 and int(c['Навык']) != skill:
-                    rep.add('1.1', ENGINEER, 0, f"#{n} {c['Изделие']}, ilvl {c['ilvl']}: {c['Навык']} вместо {skill}")
+                    rep.add('1.1', prof, 0, f"#{n} {c['Изделие']}, ilvl {c['ilvl']}: {c['Навык']} вместо {skill}")
                 cset = frozenset(re.findall(r'\((\d+)\) ×(\d+)', line))
                 goods[n, cset].append(c['Изделие'])
             elif not set(line) <= set('|- ') and 'Навык' in hdr and n in SLOT_CARD:
@@ -806,14 +855,26 @@ def card_sketches(d, rep, ids):
                     if not engineer_ok(slot, parts, b):
                         rep.add('1.5', prof, c['Основа'], f'{where}: {parts}')
                     continue
+                if prof == ENCHANTER:
+                    parts = [(int(e), int(k)) for e, k in re.findall(r'\((\d+)\) ×(\d+)', line)]
+                    if not enchanter_ok(slot, parts, b):
+                        rep.add('1.5', prof, c['Основа'], f'{where}: {parts}')
+                    price = int(c['Цена чертежа, меди'])
+                    if price < BLUEPRINT_MIN[skill]:
+                        rep.add('9.3', prof, c['Основа'], f'{where}: {price} меньше {BLUEPRINT_MIN[skill]}')
+                    bases_seen[prof, slot, frozenset(parts)].append(f"#{n} {c['Основа']}")
+                    continue
                 column = {LEATHERWORKER: 'Кожа', TAILOR: 'Ткань'}.get(prof, 'Металл')
                 main = c.get(column) or c.get('Кайма', '')
                 m = re.search(r'\((\d+)\) ×(\d+)', main)
                 if not m or not main_ok(prof, slot, int(m[1]), int(m[2]), b):
                     rep.add('1.5', prof, c['Основа'], f'{where}: {main}')
+    for (prof, *_), names in bases_seen.items():
+        if len(names) > 1:
+            rep.add('7.1', prof, 0, 'состав основы: ' + ' = '.join(names))
     for (n, _), names in goods.items():
         if len(names) > 1:
-            rep.add('7.1', ENGINEER, 0, f"#{n}: {' = '.join(names)}")
+            rep.add('7.1', ENCHANTER if n in ENCHANTER_GOODS else ENGINEER, 0, f"#{n}: {' = '.join(names)}")
     ids_found = {int(m[1]) for *_, line in rows if (m := re.search(r'\((\d+)\)', line))}
     items = d.items(' UNION '.join(f'SELECT {e} e' for e in ids_found)) if ids_found else {}
     out = []
@@ -887,6 +948,8 @@ def card_prof(d, card, type_name):
         return TAILOR
     if card in ENGINEER_CARD or card in ENGINEER_DROP:
         return ENGINEER
+    if card in ENCHANTER_CARD or card in ENCHANTER_DROP:
+        return ENCHANTER
     return next((1 for t in d.types.values() if t['name_ru'] == type_name and t['profession_id'] == 1), ARMORSMITH)
 
 
@@ -982,7 +1045,11 @@ def selftest(d):
                 x[next(f'stat_value{i}' for i in range(1, 11) if 3 <= x[f'stat_type{i}'] <= 7)] += 5
 
     def book(**values):
-        return lambda rows: [x.update(values) for x in rows if 190000 <= x['entry'] <= 199999]
+        return lambda rows: [
+            x.update(values)
+            for x in rows
+            if 190000 <= x['entry'] <= 199999 or 210000 <= x['entry'] <= 219999
+        ]
 
     table('1.1', 'FROM ap_recipe WHERE', every(req_skill=1))
     table('1.2', 'FROM ap_recipe WHERE', every(quality_max=4))
@@ -1006,6 +1073,19 @@ def selftest(d):
     )
     result['1.5, Инженерное дело'] = all(
         engineer_ok(slot, parts, ilvl) and not engineer_ok(slot, [(e, 1) for e, _ in parts], ilvl)
+        for slot, ilvl, parts in good
+    )
+    good = (
+        ('Посох', 5, ((4470, 1), (2318, 1), (10940, 3), (10938, 2))),
+        ('Посох', 51, ((11291, 1), (8170, 1), (16204, 8), (16203, 2), (14344, 1))),
+        ('Жезл', 30, ((11291, 1), (11083, 3), (11082, 1))),
+        ('Сфера', 36, ((11291, 1), (11137, 4), (11135, 1), (11177, 1))),
+    )
+    result['1.5, Наложение чар'] = all(
+        enchanter_ok(slot, parts, ilvl)
+        and not any(
+            enchanter_ok(slot, [(e, n + (i == j)) for j, (e, n) in enumerate(parts)], ilvl) for i in range(len(parts))
+        )
         for slot, ilvl, parts in good
     )
     cloak = {t['profession_id']: t['id'] for t in d.types.values() if t['name_ru'] == 'Плащ'}
@@ -1033,7 +1113,7 @@ def selftest(d):
     table('9.3', 'SELECT i.*', book(SellPrice=0))
     r = Report()
     ptr_sketches(Broken('SELECT i.*', book(BuyPrice=1)), r)
-    result['9.3, чертеж Инженерного дела'] = {prof for prof, *_ in r.rows['9.3']} == {ENGINEER}
+    result['9.3, чертежи'] = {prof for prof, *_ in r.rows['9.3']} == {ENGINEER, ENCHANTER}
     result.update({rule: False for rule in TITLES if rule != '0' and rule not in result})
     bad = [rule for rule, ok in result.items() if not ok]
     print(
