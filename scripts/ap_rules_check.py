@@ -57,6 +57,7 @@ METAL = 1
 LEATHER = 3
 CLOTH = 4
 ARMORSMITH, LEATHERWORKER, TAILOR, ENGINEER, ENCHANTER = 2, 3, 4, 9, 6
+OILS = 19
 # Материалы Наложения чар: пыль, субстанции, осколки, древесина и ilvl основ, с которых они идут.
 DUST = {10940: (1, 25), 11083: (26, 35), 11137: (36, 45), 11176: (46, 50), 16204: (51, 99)}
 ESSENCE = (10938, 10939, 10998, 11082, 11134, 11135, 11174, 11175, 16202, 16203)
@@ -519,7 +520,7 @@ def ptr_sketches(d, rep):
                 rep.add('1.2', t['profession_id'], r['id'], f"{where}: {r['quality_min']}-{r['quality_max']}")
         cheapest = min(res, key=lambda o: o['Quality'])
         price = None
-        if t['profession_id'] in (ENGINEER, ENCHANTER):
+        if t['profession_id'] in (ENGINEER, ENCHANTER, OILS):
             price = max(BLUEPRINT_MIN.get(r['req_skill'], 0), cheapest['SellPrice'] * output[r['id']])
         check_book(rep, items, t['profession_id'], r['teach_item'], cheapest, where, price)
 
@@ -1114,7 +1115,7 @@ def selftest(d):
     table('9.3', 'SELECT i.*', book(SellPrice=0))
     r = Report()
     ptr_sketches(Broken('SELECT i.*', book(BuyPrice=1)), r)
-    result['9.3, чертежи'] = {prof for prof, *_ in r.rows['9.3']} == {ENGINEER, ENCHANTER}
+    result['9.3, чертежи'] = {prof for prof, *_ in r.rows['9.3']} == {ENGINEER, ENCHANTER, OILS}
     result.update({rule: False for rule in TITLES if rule != '0' and rule not in result})
     bad = [rule for rule, ok in result.items() if not ok]
     print(
