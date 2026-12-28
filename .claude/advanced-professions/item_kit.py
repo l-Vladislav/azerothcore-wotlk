@@ -28,7 +28,8 @@ SLOTS = {'chest': 'Chest', 'waist': 'belt', 'legs': 'pants', 'feet': 'boots',
          'wrists': 'bracers', 'hands': 'Gloves', 'head': 'Helm',
          'shoulders': 'Shoulder', 'back': 'Cloak'}
 FOLDERS = {'leather': 'leather', 'cloth': 'tailor'}
-RENAMED = {('tailor', 'belt'): 'Gemini_Generated_Image_dbebbd88046065fe'}
+RENAMED = {('tailor', 'belt'): 'Gemini_Generated_Image_dbebbd88046065fe',
+           ('leather', 'Cloak'): 'cloack'}
 
 
 def cut(path):
