@@ -10,6 +10,7 @@
 
 import argparse
 import collections
+import itertools
 import math
 import os
 import re
@@ -52,6 +53,8 @@ NO_SOCKETS = ('Инструменты', 'Выделка', 'Кожаные изд
               'Питомцы и фейерверки', 'Прицелы и аксессуары', 'Масла', 'Зелья', 'Эликсиры и настои',
               'Превращения', 'Масла и реагенты')
 ARMOR = ('Щит', 'Наручи', 'Плащ', 'Наплечники', 'Пояс', 'Сапоги', 'Перчатки', 'Нагрудник', 'Поножи', 'Шлем')
+# Слоты одежды и щит (14): InventoryType предмета. Рубашка (4) основой с гнёздами не бывает.
+CLOTHES = (1, 3, 5, 6, 7, 8, 9, 10, 14, 16, 20)
 TWO_HANDED = ('Двуручный меч', 'Двуручный топор', 'Двуручный молот')
 METAL = 1
 LEATHER = 3
@@ -95,6 +98,8 @@ TITLES = {
     '1.3': 'основа добычи не для синего или эпического',
     '1.4': 'основа добычи вне подземелья и рейда',
     '1.5': 'число слитков, кожи или рулонов основы',
+    '1.6': 'одежда или щит без гнёзд либо не в разделе своего слота',
+    '1.7': 'собственные статы ковочной основы',
     '2.1': 'окно материала',
     '2.2': 'камень вне окна основы',
     '3.1': 'множитель типа',
@@ -132,6 +137,7 @@ PENDING = {
 }
 # (правило, entry изделия или обозначение основы в карточке): основание.
 EXCEPTIONS = {
+    ('1.7', 184141): '#309, «Ториевый клинок», оружие не меняется',
     ('6.2', 2877): '#252, снижение остановлено на 4',
     ('1.5', 'Щ6'): '#309, с 6 слитками набор совпал бы с основой Щ5',
     ('1.5', 184758): '#309, с 6 слитками набор совпал бы с основой Щ5',
@@ -335,8 +341,51 @@ class Report:
         self.rows[rule].append((prof, entry, text))
 
 
+def free_set(d, s, senior, key, taken):
+    """Есть ли на старшей основе свободный набор для предмета с теми же статами."""
+    mult = MULT[s.type]
+    value = next(v for v, (lo, hi) in GEM_WINDOW.items() if lo <= senior <= hi)
+    gems = {stat: g for g, (stat, v) in d.gem.items() if v == value}
+    cats = {tier(name): c for c, (name, lo, hi) in d.cat.items() if (lo or 0) <= senior <= (hi or 999)
+            and c not in PART_CATALYSTS}
+    power = sum(s.stats.values())
+    for n in range(1, (3 if s.quality >= 3 and senior >= 36 else 2) + 1):
+        for combo in itertools.combinations_with_replacement(sorted(s.stats), n):
+            total = collections.Counter()
+            for stat in combo:
+                total[stat] += math.floor(value * mult + 1e-6)
+            over = {k: s.stats[k] - total[k] for k in s.stats}
+            if min(over.values()) < 0:
+                continue
+            excess = sum(over.values())
+            need = 0 if max(over.values()) <= mult else 1 if excess <= 2 * mult else 2
+            if s.quality >= 3:
+                need = max(need, 1)
+            pattern = tuple(sorted(gems[stat] for stat in combo))
+            held = {t: taken.get((*key, pattern, c)) for t, c in [(0, 0), *cats.items()]}
+            for t in range(need, 3):
+                if t in held and not held[t] and all(
+                    not o or o.effect or (k < t) == (sum(o.stats.values()) < power) and sum(o.stats.values()) != power
+                    for k, o in held.items() if k != t
+                ):
+                    return True
+    return False
+
+
 def check_sketches(d, rep, sketches, forge=None):
     forge = forge or {}
+    taken = {(s.prof, s.type, s.sub, s.ilvl, tuple(sorted(s.gems)), s.cat): s for s in sketches if not s.drop}
+
+    def displaced(s, senior):
+        """Шаг 4 раздела 7: на старшей основе свободного набора нет, эскиз стоит на соседней младшей."""
+        lower = max((x for x in forge.get((s.prof, s.type, s.sub), ()) if x < senior), default=0)
+        if s.ilvl != lower:
+            return False
+        key = s.prof, s.type, s.sub, senior
+        if s.effect:
+            return (*key, tuple(sorted(s.gems)), s.cat) in taken
+        return not free_set(d, s, senior, key, taken)
+
     seen = collections.defaultdict(list)
     twins = collections.defaultdict(list)
     per_orig = collections.defaultdict(list)
@@ -359,7 +408,7 @@ def check_sketches(d, rep, sketches, forge=None):
         if s.item_ilvl < b:
             bad('5.2', f'ilvl предмета {s.item_ilvl}')
         senior = max((x for x in forge.get((s.prof, s.type, s.sub), ()) if x <= s.item_ilvl), default=s.ilvl)
-        if not s.drop and senior > s.ilvl:
+        if not s.drop and senior > s.ilvl and not displaced(s, senior):
             bad('5.7', f'ilvl предмета {s.item_ilvl}, есть основа ilvl {senior}')
         if s.effect and not s.stats and len(s.gems) > 1 and len(set(s.gems)) == 1:
             bad('4.2', f'{len(s.gems)} одинаковых')
@@ -501,6 +550,18 @@ def ptr_sketches(d, rep):
         where = f"основа {r['id']} «{r['name_ru']}», ilvl {b}"
         if r['acquire'] != 'forge':
             continue
+        worn = res[0]['class'] == 4 and res[0]['InventoryType'] in CLOTHES
+        if worn and (not r['slots_enabled'] or t['name_ru'] in NO_SOCKETS):
+            rep.add('1.6', t['profession_id'], r['id'], f"{where}: {t['name_ru']}")
+        if r['slots_enabled'] and any(
+            any(o[f'stat_value{i}'] for i in range(1, 11))
+            or any(o[f'spellid_{i}'] > 0 for i in range(1, 6))
+            or any(o[x] for x in RES)
+            or o['RandomProperty']
+            or o['RandomSuffix']
+            for o in res
+        ):
+            rep.add('1.7', t['profession_id'], r['id'], where)
         if t['name_ru'] not in NO_SOCKETS:
             forge[t['profession_id'], t['name_ru'], armor(t['profession_id'], res[0])].add(b)
             parts = metal[r['id']]
@@ -999,6 +1060,12 @@ def selftest(d):
     sketch('5.4', base._replace(stats=power(3)))
     sketch('5.5', base._replace(edits=['сила 1 → 9']))
     sketch('5.7', base._replace(ilvl=36), forge={(1, 'Меч', 0): {36, 46}})
+    lower = base._replace(ref='младшая', ilvl=36, base=-1)
+    filled = [base, base._replace(stats=power(5), cat=3486), base._replace(stats=power(6), cat=180482)]
+    for group, allowed in ((filled, True), (filled[2:], False)):
+        r = Report()
+        check_sketches(d, r, [lower, *group], {(1, 'Меч', 0): {36, 46}})
+        result[f'5.7, соседняя младшая основа, {len(group)}'] = bool(r.rows['5.7']) != allowed
     sketch('6.1', base._replace(stats=power(6)))
     sketch('6.1', base._replace(stats=power(8), cat=3486))
     sketch('6.2', base._replace(stats=power(9), cat=180482))
@@ -1021,13 +1088,18 @@ def selftest(d):
     sketch('7.2', base, base._replace(cat=3486))
     sketch('8.1', base._replace(orig=(1, 'оригинал')))
 
+    cache = {}
+
     class Broken(Data):
         def __init__(self, tag, change):
             self.tag, self.change = tag, change
             super().__init__()
 
         def q(self, sql, args=None):
-            r = [dict(x) for x in super().q(sql, args)]
+            key = sql, repr(args)
+            if key not in cache:
+                cache[key] = super().q(sql, args)
+            r = [dict(x) for x in cache[key]]
             if self.tag in sql:
                 self.change(r)
             return r
@@ -1065,6 +1137,8 @@ def selftest(d):
         lambda rows: [x.update(map=0) for x in rows if 'map' in x],
     )
     table('1.5', 'x.part_idx', every(count=1))
+    table('1.6', 'FROM ap_recipe WHERE', every(slots_enabled=0))
+    table('1.7', 'SELECT i.*', every(stat_value1=5))
     good = (('Шлем', 30, 6), ('Нагрудник', 51, 7), ('Наручи', 9, 3), ('Плащ', 5, 3), ('Пояс', 10, 4), ('Пояс', 50, 4))
     result['1.5, рулоны'] = all(
         bolts_ok(slot, 2996, n, ilvl) and not any(bolts_ok(slot, 2996, n + x, ilvl) for x in (-1, 1))
@@ -1151,7 +1225,7 @@ def main():
         checked = [
             r
             for r in checked
-            if r not in ('1.2', '1.3', '1.4', '2.1', '3.1', '5.1', '5.6', '8.2', '8.3') and r[0] != '9'
+            if r not in ('1.2', '1.3', '1.4', '1.6', '1.7', '2.1', '3.1', '5.1', '5.6', '8.2', '8.3') and r[0] != '9'
         ]
     for rule in checked:
         groups = collections.defaultdict(list)
