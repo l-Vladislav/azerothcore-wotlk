@@ -47274,7 +47274,7 @@ INSERT INTO `item_template_locale` (`ID`, `locale`, `Name`, `Description`)
 INSERT INTO `item_template_locale` (`ID`, `locale`, `Name`, `Description`)
   VALUES (150153, 'ruRU', 'Сломанная Переваренная Рука Мощи', '');
 INSERT INTO `item_template_locale` (`ID`, `locale`, `Name`, `Description`)
-  VALUES (150154, 'ruRU', 'Сломанное Холодное сердца Нота', '');
+  VALUES (150154, 'ruRU', 'Сломанное Холодное сердце Нота', '');
 INSERT INTO `item_template_locale` (`ID`, `locale`, `Name`, `Description`)
   VALUES (150155, 'ruRU', 'Сломанный Правый глаз Сапфирона', '');
 INSERT INTO `item_template_locale` (`ID`, `locale`, `Name`, `Description`)
@@ -65832,7 +65832,7 @@ INSERT INTO `item_template_locale` (`ID`, `locale`, `Name`, `Description`)
 INSERT INTO `item_template_locale` (`ID`, `locale`, `Name`, `Description`)
   VALUES (210391, 'ruRU', 'Рецепт: Переваренная Рука Мощи', 'Обучает ковке Переваренной Руки Мощи');
 INSERT INTO `item_template_locale` (`ID`, `locale`, `Name`, `Description`)
-  VALUES (210392, 'ruRU', 'Рецепт: Холодное сердца Нота', 'Обучает ковке Холодного сердца Нота');
+  VALUES (210392, 'ruRU', 'Рецепт: Холодное сердце Нота', 'Обучает ковке Холодного сердца Нота');
 INSERT INTO `item_template_locale` (`ID`, `locale`, `Name`, `Description`)
   VALUES (210393, 'ruRU', 'Рецепт: Правый глаз Сапфирона', 'Обучает ковке Правого глаза Сапфирона');
 INSERT INTO `item_template_locale` (`ID`, `locale`, `Name`, `Description`)
