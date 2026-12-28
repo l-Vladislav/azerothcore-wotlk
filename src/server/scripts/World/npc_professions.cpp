@@ -83,14 +83,6 @@
 
 #define BOX_UNLEARN_TAILOR_SPEC     "Do you really want to unlearn your tailoring specialty and lose all associated recipes? \n Cost: "
 
-#define GOSSIP_LEARN_GOBLIN         "I am absolutely certain that i want to learn Goblin engineering"
-#define GOSSIP_LEARN_GNOMISH        "I am absolutely certain that i want to learn Gnomish engineering"
-#define GOSSIP_UNLEARN_GOBLIN       "I wish to unlearn Goblin engineering"
-#define GOSSIP_UNLEARN_GNOMISH      "I wish to unlearn Gnomish engineering"
-
-#define BOX_UNLEARN_ENGIN_SPEC     "Do you really want to unlearn your engineering specialty and lose all associated recipes? \n Cost: "
-#define BOX_LEARN_ENGIN_SPEC     "Do you really want to learn this engineering specialty? \n Cost: "
-
 /*###
 # spells defines
 ###*/
@@ -135,17 +127,9 @@ enum ProfessionSpells
     S_UNLEARN_ELEMENTAL     = 36328,
     S_UNLEARN_TRIBAL        = 36433,
 
-    S_GOBLIN                = 20222,
-    S_GNOMISH               = 20219,
-
-    S_LEARN_GOBLIN          = 20221,
-    S_LEARN_GNOMISH         = 20220,
-
     S_SPELLFIRE             = 26797,
     S_MOONCLOTH             = 26798,
     S_SHADOWEAVE            = 26801,
-    S_UNLEARN_GOBLIN        = 68334,
-    S_UNLEARN_GNOMISH       = 68333,
 
     S_LEARN_SPELLFIRE       = 26796,
     S_LEARN_MOONCLOTH       = 26799,
@@ -1119,27 +1103,6 @@ public:
 
     bool OnGossipHello(Player* player, GameObject* gameobject) override
     {
-        //ENGINEERING SPEC
-        if (player->HasSkill(SKILL_ENGINEERING) && player->GetBaseSkillValue(SKILL_ENGINEERING) >= 200 && player->GetLevel() >= 30)
-        {
-            if (player->GetQuestRewardStatus(3643) || player->GetQuestRewardStatus(3641) || player->GetQuestRewardStatus(3639))
-            {
-                if (player->HasSpell(S_GOBLIN)) // Has Goblin specialization
-                {
-                    AddGossipItemFor(player, 0, GOSSIP_UNLEARN_GOBLIN, GOSSIP_SENDER_UNLEARN, GOSSIP_ACTION_INFO_DEF + 3, BOX_UNLEARN_ENGIN_SPEC, DoHighUnlearnCost(player), false);
-                }
-                else if (player->HasSpell(S_GNOMISH)) // Has Gnomish specialization
-                {
-                    AddGossipItemFor(player, 0, GOSSIP_UNLEARN_GNOMISH, GOSSIP_SENDER_UNLEARN, GOSSIP_ACTION_INFO_DEF + 4, BOX_UNLEARN_ENGIN_SPEC, DoHighUnlearnCost(player), false);
-                }
-                else // does not have any specialization
-                {
-                    AddGossipItemFor(player, GOSSIP_ICON_CHAT, GOSSIP_LEARN_GOBLIN, GOSSIP_SENDER_LEARN, GOSSIP_ACTION_INFO_DEF + 1, BOX_LEARN_ENGIN_SPEC, DoLearnCost(player), false);
-                    AddGossipItemFor(player, GOSSIP_ICON_CHAT, GOSSIP_LEARN_GNOMISH, GOSSIP_SENDER_LEARN, GOSSIP_ACTION_INFO_DEF + 2, BOX_LEARN_ENGIN_SPEC, DoLearnCost(player), false);
-                }
-            }
-        }
-
         //LEATHERWORKING SPEC
         if (player->HasSkill(SKILL_LEATHERWORKING) && player->GetBaseSkillValue(SKILL_LEATHERWORKING) >= 225 && player->GetLevel() >= 40)
         {
@@ -1159,22 +1122,6 @@ public:
     {
         switch (uiAction)
         {
-            // Learn Goblin
-            case GOSSIP_ACTION_INFO_DEF + 1:
-                ProcessCastaction(player, nullptr, S_GOBLIN, S_LEARN_GOBLIN, DoLearnCost(player));
-                break;
-            // Learn Gnomish
-            case GOSSIP_ACTION_INFO_DEF + 2:
-                ProcessCastaction(player, nullptr, S_GNOMISH, S_LEARN_GNOMISH, DoLearnCost(player));
-                break;
-            //Unlearn Goblin
-            case GOSSIP_ACTION_INFO_DEF + 3:
-                ProcessUnlearnAction(player, nullptr, S_UNLEARN_GOBLIN, 0, DoHighUnlearnCost(player));
-                break;
-            //Unlearn Gnomish
-            case GOSSIP_ACTION_INFO_DEF + 4:
-                ProcessUnlearnAction(player, nullptr, S_UNLEARN_GNOMISH, 0, DoHighUnlearnCost(player));
-                break;
             //Learn Dragon
             case GOSSIP_ACTION_INFO_DEF + 5:
                 ProcessCastaction(player, nullptr, S_DRAGON, S_LEARN_DRAGON, 0);
@@ -1190,49 +1137,12 @@ public:
         }
     }
 
-    void SendConfirmLearn(Player* player, GameObject* gameobject, uint32 uiAction)
-    {
-        switch (uiAction)
-        {
-            // Goblin
-            case GOSSIP_ACTION_INFO_DEF + 1:
-                AddGossipItemFor(player, GOSSIP_ICON_CHAT, GOSSIP_LEARN_GOBLIN, GOSSIP_SENDER_CHECK, uiAction);
-                SendGossipMenuFor(player, player->GetGossipTextId(gameobject), gameobject->GetGUID());
-                break;
-            // Gnomish
-            case GOSSIP_ACTION_INFO_DEF + 2:
-                AddGossipItemFor(player, GOSSIP_ICON_CHAT, GOSSIP_LEARN_GNOMISH, GOSSIP_SENDER_CHECK, uiAction);
-                SendGossipMenuFor(player, player->GetGossipTextId(gameobject), gameobject->GetGUID());
-                break;
-        }
-    }
-
-    void SendConfirmUnlearn(Player* player, GameObject* gameobject, uint32 uiAction)
-    {
-        switch (uiAction)
-        {
-            // Goblin
-            case GOSSIP_ACTION_INFO_DEF + 3:
-                AddGossipItemFor(player, 0, GOSSIP_UNLEARN_GOBLIN, GOSSIP_SENDER_CHECK, uiAction, BOX_UNLEARN_ENGIN_SPEC, DoHighUnlearnCost(player), false);
-                SendGossipMenuFor(player, player->GetGossipTextId(gameobject), gameobject->GetGUID());
-                break;
-            // Gnomish
-            case GOSSIP_ACTION_INFO_DEF + 4:
-                AddGossipItemFor(player, 0, GOSSIP_UNLEARN_GNOMISH, GOSSIP_SENDER_CHECK, uiAction, BOX_UNLEARN_ENGIN_SPEC, DoHighUnlearnCost(player), false);
-                SendGossipMenuFor(player, player->GetGossipTextId(gameobject), gameobject->GetGUID());
-                break;
-        }
-    }
-
     bool OnGossipSelect(Player* player, GameObject* gameobject, uint32 uiSender, uint32 uiAction) override
     {
         ClearGossipMenuFor(player);
         switch (uiSender)
         {
             case GOSSIP_SENDER_LEARN:
-                SendActionMenu(player, gameobject, uiAction);
-                break;
-            case GOSSIP_SENDER_UNLEARN:
                 SendActionMenu(player, gameobject, uiAction);
                 break;
         }
