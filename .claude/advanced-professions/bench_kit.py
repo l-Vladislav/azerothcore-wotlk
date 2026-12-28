@@ -1,10 +1,15 @@
 # -*- coding: utf-8 -*-
-"""Текстуры окна Bench.lua (выделка, плавка, прядение, распыление).
+"""Текстуры окна Bench.lua (выделка, плавка, прядение, распыление, варка).
 
     python bench_kit.py <папка bench>
 
-Папка bench: generated/*.jpeg (фон #FF00FF, свечение - на чёрном). Результат -
-bench-*.blp в textures аддона и BenchAtlas.lua с координатами мелких деталей.
+Папка bench: generated/*.jpeg (фон #FF00FF, свечение - на чёрном) и
+generated/alchemy - картинки лаборатории. Результат - bench-*.blp в textures
+аддона и BenchAtlas.lua с координатами мелких деталей.
+
+    python bench_kit.py <папка bench> laboratory
+
+собирает только лабораторию.
 """
 import os
 import sys
@@ -34,6 +39,19 @@ STATIONS = {
 # Панели, у которых взята одна середина: край затемняется.
 SHADED = {'disenchanting'}
 FRAME_BOX = (40, 28, 1208, 804)
+# Лаборатория: табличка рамы с гнёздами ниже проёма трафарета до PLATE; SOCKET -
+# первое гнездо с полем под свечение, HOLE - его просвет внутри этой области.
+LAB_PLATE = 197
+LAB_SPLIT = 597
+LAB_PANEL = (619, 83, 1156, 751)
+LAB_TINT = (1.32, 0.86, 0.60)
+LAB_SOCKET = (127, 92, 223, 188)
+LAB_HOLE = (24, 24, 72, 73)
+# Стол в точках атласа шапки: ширина, низ ниже края рамы, запас над аркой.
+LAB_TABLE = (409, 9, 80)
+# Пятна света на стене: центр в точках атласа, полуоси, цвет.
+LAB_GLOWS = [((195, 160), (95, 85), (70, 210, 80)),
+             ((400, 160), (95, 85), (255, 150, 50))]
 FRAME_W, FRAME_H = 1020, 678
 
 # имя: лист, область листа, размер в атласе
@@ -134,6 +152,103 @@ def arch(tint):
     return Image.fromarray(a.astype(np.uint8), 'RGBA')
 
 
+def laboratory(sheets):
+    folder = os.path.join(sheets, 'alchemy')
+
+    def sheet(name):
+        return os.path.join(folder, name)
+
+    frame = np.asarray(keyed(sheet('Frame_3.jpeg'))).copy()
+    stencil = np.asarray(keyed(sheet('Frame.jpeg')))[..., 3]
+    ys, xs = np.mgrid[0:frame.shape[0], 0:frame.shape[1]]
+    plate = (xs < LAB_SPLIT) & (ys < LAB_PLATE)
+    inside = (xs > 70) & (xs < 1178) & (ys > 60) & (ys < 772) & ~plate
+    frame[..., 3] = np.where(inside, np.minimum(frame[..., 3], stencil),
+                             frame[..., 3])
+    page = Image.new('RGBA', (1024, 1024))
+    page.paste(fit(Image.fromarray(frame, 'RGBA'), FRAME_BOX,
+                   (FRAME_W, FRAME_H)), (2, 2))
+    save(page, 'frame-laboratory')
+    plain = Image.open(sheet('Frame_3.jpeg')).convert('RGBA')
+    save(fit(plain, LAB_PANEL, (512, 512)), 'panel-laboratory')
+    save(arch(LAB_TINT), 'arch-laboratory')
+    sockets(plain, Image.open(sheet('Frame_3_active.jpeg')).convert('RGBA'))
+    table(sheet('bench_model.png'))
+    steam()
+
+
+def sockets(plain, active):
+    """Ободок гнезда поверх значка: обычный и выбранный."""
+    size = LAB_SOCKET[2] - LAB_SOCKET[0]
+    ys, xs = np.mgrid[0:size, 0:size]
+    x0, y0, x1, y1 = LAB_HOLE
+    depth = np.minimum.reduce([xs - x0, ys - y0, x1 - 1 - xs, y1 - 1 - ys])
+    edge = np.clip(np.minimum.reduce([xs, ys, size - 1 - xs, size - 1 - ys])
+                   / 12, 0, 1)
+    off = np.asarray(plain.crop(LAB_SOCKET)).astype(np.float32)
+    on = np.asarray(active.crop(LAB_SOCKET)).astype(np.float32)
+    body = depth > -9
+    halo = ndimage.gaussian_filter(body.astype(np.float32), 5) * 0.7 * edge
+    on[~body, :3] = (255, 176, 64)
+    page = Image.new('RGBA', (256, 128))
+    for i, (art, rim) in enumerate(((off, depth > -9), (on, np.where(body, 1, halo)))):
+        cut = art.copy()
+        shadow = np.clip(1 - depth / 7, 0, 1) ** 1.6 * 0.85
+        cut[..., 3] = np.where(depth >= 0, shadow, rim) * 255
+        cut[depth >= 0, :3] *= 0.4
+        img = Image.fromarray(np.clip(cut, 0, 255).astype(np.uint8), 'RGBA')
+        page.paste(fit(img, (0, 0, size, size), (128, 128)), (i * 128, 0))
+    save(page, 'sockets')
+
+
+def table(path):
+    from skin_kit import HEAD_SIZE, head_floor
+    model = Image.open(path).convert('RGBA')
+    width, sink, rise = LAB_TABLE
+    floor, center, wall = head_floor()
+    height = round(model.height * width / model.width)
+    img = fit(model, (0, 0, *model.size), (width, height))
+    bottom = HEAD_SIZE[1] + rise
+    page = Image.new('RGBA', (HEAD_SIZE[0], bottom))
+    page.paste(img, (round(center - width / 2),
+                     round(floor + rise + sink - height)))
+    atlas = Image.new('RGBA', (1024, 512))
+    atlas.paste(page, (0, 0))
+    write_blp(atlas, os.path.join(OUT, 'station-laboratory.blp'))
+
+    ys, xs = np.mgrid[0:HEAD_SIZE[1], 0:HEAD_SIZE[0]]
+    light = np.zeros((HEAD_SIZE[1], HEAD_SIZE[0], 3), np.float32)
+    for (cx, cy), (rx, ry), color in LAB_GLOWS:
+        spot = np.exp(-((xs - cx) / rx) ** 2 - ((ys - cy) / ry) ** 2)
+        light += spot[..., None] * np.array(color, np.float32) * 0.28
+    top = np.maximum(light.max(axis=2), 1)
+    out = np.dstack([light / top[..., None] * 255, np.clip(top, 0, 255) * wall])
+    atlas = Image.new('RGBA', (1024, 512))
+    atlas.paste(Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), 'RGBA'),
+                (0, 0))
+    write_blp(atlas, os.path.join(OUT, 'station-laboratory-glow.blp'))
+    print('station-laboratory: пол %.1f, центр %.1f' % (floor, center))
+
+
+def steam():
+    """Четыре клуба пара 128x128; цвет задаёт аддон."""
+    rng = np.random.default_rng(418)
+    page = Image.new('RGBA', (256, 256), (255, 255, 255, 0))
+    ys, xs = np.mgrid[0:128, 0:128] / 63.5 - 1
+    for i in range(4):
+        noise = sum(ndimage.gaussian_filter(rng.standard_normal((128, 128)), s,
+                                            mode='wrap') * s for s in (8, 14, 22))
+        noise = (noise - noise.min()) / np.ptp(noise)
+        reach = np.sqrt(xs ** 2 + ys ** 2) + (0.5 - noise) * 0.9
+        alpha = np.clip(1 - reach, 0, 1) ** 1.2 * np.clip(
+            (1 - np.maximum(np.abs(xs), np.abs(ys))) * 6, 0, 1)
+        alpha = alpha / alpha.max() * (0.55 + 0.45 * noise) * 230
+        puff = np.dstack([np.full((128, 128, 3), 255.0), alpha])
+        page.paste(Image.fromarray(puff.astype(np.uint8), 'RGBA'),
+                   (i % 2 * 128, i // 2 * 128))
+    save(page, 'steam')
+
+
 def main(folder):
     sheets = os.path.join(folder, 'generated')
 
@@ -152,6 +267,7 @@ def main(folder):
         save(arch(tint), 'arch-' + name)
     save(fit(keyed(sheet('parchment_sheet')), (42, 44, 854, 1076), (512, 512)),
          'paper')
+    laboratory(sheets)
 
     pieces = {}
     for name, (src, box, size) in PARTS.items():
@@ -186,4 +302,7 @@ def main(folder):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1])
+    if sys.argv[2:] == ['laboratory']:
+        laboratory(os.path.join(sys.argv[1], 'generated'))
+    else:
+        main(sys.argv[1])
