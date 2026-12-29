@@ -33,6 +33,79 @@
 #include "WorldSession.h"
 #include "WorldSessionMgr.h"
 #include <boost/algorithm/string/replace.hpp>
+#include <utf8.h>
+
+bool ChatHandler::TrimTrailingIncompleteUtf8(std::string& str)
+{
+    auto const invalidIt = utf8::find_invalid(str.begin(), str.end());
+    if (invalidIt == str.end())
+        return true;
+
+    std::size_t const remaining = static_cast<std::size_t>(std::distance(invalidIt, str.end()));
+    if (remaining > 3)
+        return false;
+
+    uint8 const lead = static_cast<uint8>(*invalidIt);
+    auto const isContinuation = [](uint8 b)
+    {
+        return (b & 0xC0) == 0x80;
+    };
+
+    if (lead >= 0xC2 && lead <= 0xDF)
+    {
+        if (remaining != 1)
+            return false;
+    }
+    else if (lead >= 0xE0 && lead <= 0xEF)
+    {
+        if (remaining > 2)
+            return false;
+
+        if (remaining == 2)
+        {
+            uint8 const b1 = static_cast<uint8>(*(invalidIt + 1));
+            if (lead == 0xE0)
+            {
+                if (b1 < 0xA0 || b1 > 0xBF)
+                    return false;
+            }
+            else if (lead == 0xED)
+            {
+                if (b1 < 0x80 || b1 > 0x9F)
+                    return false;
+            }
+            else if (!isContinuation(b1))
+                return false;
+        }
+    }
+    else if (lead >= 0xF0 && lead <= 0xF4)
+    {
+        if (remaining >= 2)
+        {
+            uint8 const b1 = static_cast<uint8>(*(invalidIt + 1));
+            if (lead == 0xF0)
+            {
+                if (b1 < 0x90 || b1 > 0xBF)
+                    return false;
+            }
+            else if (lead == 0xF4)
+            {
+                if (b1 < 0x80 || b1 > 0x8F)
+                    return false;
+            }
+            else if (!isContinuation(b1))
+                return false;
+        }
+
+        if (remaining == 3 && !isContinuation(static_cast<uint8>(*(invalidIt + 2))))
+            return false;
+    }
+    else
+        return false;
+
+    str.erase(invalidIt, str.end());
+    return true;
+}
 
 Player* ChatHandler::GetPlayer() const
 {
@@ -116,7 +189,7 @@ void ChatHandler::SendNotification(std::string_view str)
     for (std::string_view line : lines)
     {
         WorldPacket data(SMSG_NOTIFICATION, line.size() + 1);
-        data << line.data();
+        data << line;
         m_session->SendPacket(&data);
     }
 }
@@ -378,78 +451,6 @@ std::size_t ChatHandler::BuildChatPacket(WorldPacket& data, ChatMsg chatType, La
 
     return BuildChatPacket(data, chatType, language, senderGUID, receiverGUID, message, chatTag, senderName, receiverName, achievementId, gmMessage, channelName);
 }
-
-void ChatHandler::BuildChatPacket(WorldPacket& data, ChatMsg msgtype, std::string_view message, Language language /*= LANG_UNIVERSAL*/, PlayerChatTag chatTag /*= CHAT_TAG_NONE*/,
-                                  ObjectGuid const& senderGuid /*= ObjectGuid()*/, std::string_view senderName /*= nullptr*/,
-                                  ObjectGuid const& targetGuid /*= ObjectGuid()*/, std::string_view targetName /*= nullptr*/,
-                                  std::string_view channelName /*= nullptr*/, uint32 achievementId /*= 0*/)
-{
-    const bool isGM = (chatTag & CHAT_TAG_GM) != 0;
-    bool isAchievement = false;
-
-    data.Initialize((isGM && language != LANG_ADDON) ? SMSG_GM_MESSAGECHAT : SMSG_MESSAGECHAT);
-    data << uint8(msgtype);
-    data << uint32(language);
-    data << ObjectGuid(senderGuid);
-    data << uint32(0);                                              // 2.1.0
-
-    switch (msgtype)
-    {
-        case CHAT_MSG_MONSTER_SAY:
-        case CHAT_MSG_MONSTER_PARTY:
-        case CHAT_MSG_MONSTER_YELL:
-        case CHAT_MSG_MONSTER_WHISPER:
-        case CHAT_MSG_MONSTER_EMOTE:
-        case CHAT_MSG_RAID_BOSS_WHISPER:
-        case CHAT_MSG_RAID_BOSS_EMOTE:
-        case CHAT_MSG_BATTLENET:
-        case CHAT_MSG_WHISPER_FOREIGN:
-            data << uint32(senderName.size() + 1);
-            data << senderName;
-            data << ObjectGuid(targetGuid);                         // Unit Target
-            if (targetGuid && !targetGuid.IsPlayer() && !targetGuid.IsPet() && (msgtype != CHAT_MSG_WHISPER_FOREIGN))
-            {
-                data << uint32(targetName.size() + 1);              // target name length
-                data << targetName;                                 // target name
-            }
-            break;
-        case CHAT_MSG_BG_SYSTEM_NEUTRAL:
-        case CHAT_MSG_BG_SYSTEM_ALLIANCE:
-        case CHAT_MSG_BG_SYSTEM_HORDE:
-            data << ObjectGuid(targetGuid);                         // Unit Target
-            if (targetGuid && !targetGuid.IsPlayer())
-            {
-                data << uint32(targetName.size() + 1);              // target name length
-                data << targetName;                                 // target name
-            }
-            break;
-        case CHAT_MSG_ACHIEVEMENT:
-        case CHAT_MSG_GUILD_ACHIEVEMENT:
-            data << ObjectGuid(targetGuid);                         // Unit Target
-            isAchievement = true;
-            break;
-        default:
-            if (isGM)
-            {
-                data << uint32(senderName.size() + 1);
-                data << senderName;
-            }
-
-            if (msgtype == CHAT_MSG_CHANNEL)
-            {
-                data << channelName;
-            }
-            data << ObjectGuid(targetGuid);
-            break;
-    }
-    data << uint32(message.size() + 1);
-    data << message;
-    data << uint8(chatTag);
-
-    if (isAchievement)
-        data << uint32(achievementId);
-}
-
 
 Player* ChatHandler::getSelectedPlayer() const
 {
