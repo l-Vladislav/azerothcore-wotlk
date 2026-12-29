@@ -80,7 +80,7 @@ services:
       AC_LOGIN_DATABASE_INFO: "ac-database-v2;3306;root;${DOCKER_DB_ROOT_PASSWORD:-password};acore_auth"
       AC_WORLD_DATABASE_INFO: "ac-database-v2;3306;root;${DOCKER_DB_ROOT_PASSWORD:-password};acore_world_ptr"
       AC_CHARACTER_DATABASE_INFO: "ac-database-v2;3306;root;${DOCKER_DB_ROOT_PASSWORD:-password};acore_characters_ptr"
-      AC_PLAYERBOTS_DATABASE_INFO: "ac-database-v2;3306;root;${DOCKER_DB_ROOT_PASSWORD:-password};acore_playerbots"
+      AC_PLAYERBOTS_DATABASE_INFO: "ac-database-v2;3306;root;${DOCKER_DB_ROOT_PASSWORD:-password};acore_playerbots_ptr"
       AC_UPDATES_ENABLE_DATABASES: "0"
       AC_DISABLE_INTERACTIVE: "1"
       AC_CLOSE_IDLE_CONNECTIONS: "0"
