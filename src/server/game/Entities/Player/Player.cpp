@@ -5083,14 +5083,6 @@ bool Player::HasBuiltInChannelJoined(uint32 channelId) const
     return (_builtInChannelMask & (1u << (channelId - 1))) != 0;
 }
 
-bool Player::IsInChannel(Channel const* c) const
-{
-    return std::any_of(m_channels.begin(), m_channels.end(), [c](Channel const* joined)
-    {
-        return c->GetChannelId() == joined->GetChannelId();
-    });
-}
-
 void Player::CleanupChannels()
 {
     ChannelMgr* cMgr = ChannelMgr::forTeam(GetTeamId());
